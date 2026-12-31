@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+<title>Devsword</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="stage">
+  <div class="shell leave" id="shell" data-mode="card">
+    <!-- The light behind: a wide one for the card, a round one for the disc. Each is two still, blurred pictures;
+         the colours drift because one picture fades into the other, so no blur is ever drawn again. -->
+    <div class="glow glow-card" aria-hidden="true"><i></i><i></i></div>
+    <div class="glow glow-orb" id="orbGlow" aria-hidden="true"><i></i><i></i></div>
+    <!-- The shadows live apart from the card, because cutting the card's shape would cut them too. They only fade. -->
+    <div class="shade shade-card" aria-hidden="true"></div>
+    <div class="shade shade-orb" aria-hidden="true"></div>
+    <!-- The card is the surface itself: the whole card, or cut down to a round disc at its bottom centre. -->
+    <main class="card" id="card" data-state="idle">
+
+      <!-- One area that shows a single thing at a time: a line of status, the prompt, or the folder chooser. -->
+      <section class="content" id="content">
+        <div class="inner" id="inner">
+          <p class="line" id="line" aria-live="polite"></p>
+
+          <div class="result" id="result" hidden>
+            <div class="prompt" id="prompt"></div>
+            <p class="note" id="note" hidden></p>
+            <button class="quiet" id="heardBtn" type="button" aria-expanded="false">What I heard</button>
+            <p class="heard" id="heard" hidden></p>
+          </div>
+
+          <div class="chooser" id="chooser" hidden>
+            <div class="chooser-head">
+              <button class="icon-btn" id="up" type="button" aria-label="Back to the folder above">
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9.5 3.5L5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <div class="chooser-title">Choose a project <span id="chooserWhere"></span></div>
+              <button class="quiet" id="useHere" type="button">Use this folder</button>
+            </div>
+            <div class="chooser-list" id="chooserList"></div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="bar">
+        <button class="focus-toggle" id="focus" type="button" aria-pressed="false" aria-label="Focus on a project"></button>
+        <button class="folder" id="folder" type="button" hidden>
+          <span class="spin" aria-hidden="true"></span>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.6H13c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span id="folderName"></span>
+        </button>
+        <span class="spacer"></span>
+        <div class="mark" id="mark" aria-hidden="true"><div class="mark-glow"></div><div class="mark-shape"><div class="mark-fluid"></div><div class="mark-gloss"></div></div></div>
+        <span class="label" id="label">Ready</span>
+        <button class="round" id="action" type="button" data-icon="mic" aria-label="Start listening">
+          <svg class="i-mic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="5.6" y="1.8" width="4.8" height="8" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 7.6a4.8 4.8 0 009.6 0M8 12.4v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg class="i-stop" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="4.2" y="4.2" width="7.6" height="7.6" rx="2" fill="currentColor"/></svg>
+          <svg class="i-x" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.2 4.2l7.6 7.6m0-7.6l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="i-copy" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="5.4" y="5.4" width="8" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.6 3.2V3a1.4 1.4 0 00-1.4-1.4H4A1.4 1.4 0 002.6 3v5.2A1.4 1.4 0 004 9.6h.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg class="i-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="i-retry" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8a5 5 0 11-1.6-3.7M13 2.6v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </footer>
+    </main>
+    <!-- While you talk, this logo in the disc is all there is to see. It comes after the card so it paints on top of it. -->
+    <div class="orb" aria-hidden="true"><div class="mark" id="orbMark"><div class="mark-glow"></div><div class="mark-shape"><div class="mark-fluid"></div><div class="mark-gloss"></div></div></div></div>
+  </div>
+</div>
+<script src="bars.js"></script>
+<script src="blur.js"></script>
+<script src="toggle.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

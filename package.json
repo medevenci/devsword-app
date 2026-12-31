@@ -1,0 +1,21 @@
+{
+  "name": "devsword",
+  "version": "0.1.0",
+  "description": "Hold a key, talk, get a developer-grade prompt.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron . --show",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "license": "MIT",
+  "author": "medevenci",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.8.3"
+  },
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "koffi": "^3.6.0"
+  }
+}

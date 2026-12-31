@@ -1,0 +1,47 @@
+/*
+ * Devsword's own menu. It is drawn by the app, in the app's colours and font (the variables in app.css, so dark
+ * mode comes along by itself), and it is laid out like the menu of any desktop app: short lines, the shortcut
+ * on the right, thin lines between the groups, and a side menu.
+ *
+ * The window is much larger than the menu: it has room for the side menu and the shadows. The menu sits in the
+ * corner of the window nearest to what it opened from: at the bottom, or at the top (class "below", when it opens
+ * downward); on the right with the side menu to its left, or the other way round (class "flip"). Clicks beside
+ * the menus go through to whatever is underneath.
+ * The sizes here must match MENU, SUB and PAD in src/main/main.js.
+ */
+.menu-stage { position: fixed; inset: 0; pointer-events: none; }
+.menu { position: absolute; right: 24px; bottom: 24px; width: 256px; padding: 5px; border-radius: 13px; background: var(--surface); color: var(--ink); pointer-events: auto;
+  box-shadow: 0 0 0 1px var(--edge-strong), 0 2px 4px var(--edge), 0 16px 32px -14px var(--shadow), inset 0 1px 0 var(--top-light);
+  transform-origin: 100% 100%; }
+.below .menu { bottom: auto; top: 24px; transform-origin: 100% 0; }
+.flip .menu { right: auto; left: 24px; transform-origin: 0 100%; }
+.flip.below .menu { transform-origin: 0 0; }
+/* It opens from the corner it belongs to: a short rise and fade, fast start and soft landing. */
+.menu.enter { animation: menu-in 150ms var(--out) backwards; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+.below .menu.enter { animation-name: menu-in-below; }
+@keyframes menu-in-below { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+
+/* The side menu overlaps the edge of the menu a little; menu.js sets its height on the page (top). */
+.menu.sub, .below .menu.sub { width: 224px; right: 276px; bottom: auto; transform-origin: 100% 20px; }
+.flip .menu.sub { right: auto; left: 276px; transform-origin: 0 20px; }
+.menu.sub.enter { animation: sub-in 130ms var(--out) backwards; }
+@keyframes sub-in { from { opacity: 0; transform: translateX(6px); } }
+.flip .menu.sub.enter { animation-name: sub-in-flip; }
+@keyframes sub-in-flip { from { opacity: 0; transform: translateX(-6px); } }
+
+/* One line. The mouse and the arrow keys move the same highlight, so there is only ever one. */
+.item { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 480; text-align: left; cursor: default; }
+.item:focus, .item.open { outline: none; background: var(--hover); }
+.item:active { background: var(--edge-strong); }
+.item > svg { flex: none; margin-right: -3px; color: var(--mute); }
+.what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aside { flex: none; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--mute); }
+#focus .what { flex: 1 0 auto; }
+#focus .aside { flex: 0 1 auto; }
+.spin.on { display: block; width: 12px; height: 12px; }
+.sep { height: 1px; margin: 5px 10px; background: var(--edge-strong); }
+
+/* In the side menu every line keeps a place for the tick. */
+.sub .item > .mark-col { flex: none; display: grid; place-items: center; width: 14px; margin-left: -3px; color: var(--orange); }

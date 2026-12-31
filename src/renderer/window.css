@@ -1,0 +1,133 @@
+/*
+ * Dev'sword's window. A calm frame with one raised sheet in it: on the left all prompts, your words and your projects;
+ * on the sheet, the page you are on. Like everywhere in the app there are no dividing lines: space and one soft
+ * highlight do the work. The layout comes from preview/main-window.html. Buttons, fields and the colours --page,
+ * --sheet, --group and --field are in settings.css; everything else that differs in dark mode is in app.css.
+ */
+html, body { background: var(--page); }
+.frame { display: grid; grid-template: 46px minmax(0, 1fr) / 218px minmax(0, 1fr); height: 100%; color: var(--ink); }
+.still, .still *, .still *::before, .still *::after { transition: none !important; }
+
+/* ---------- the top: drag the window by it ---------- */
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 18px; -webkit-app-region: drag; }
+.top .mark { width: 24px; height: 24px; }
+.top strong { flex: 1; font-size: 14.5px; font-weight: 650; letter-spacing: -0.012em; }
+#maximize .two, #maximize.is .one { display: none; }
+#maximize.is .two { display: inline; }
+
+/* ---------- the left side ---------- */
+.rail { position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 6px 10px 12px; }
+.nav { position: relative; display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font-size: 14px; font-weight: 520; text-align: left; cursor: pointer; transition: color 140ms ease, background-color 120ms ease; }
+.nav:hover { color: var(--ink); background: var(--hover); }
+.nav[aria-current="page"] { color: var(--ink); background: transparent; }
+.nav:focus-visible { outline-offset: -2px; }
+.nav > svg { flex: none; width: 24px; }
+.nav .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav .on-now { flex: none; font-size: 12px; font-weight: 600; color: var(--orange); }
+.nav .spin.on { display: block; width: 13px; height: 13px; }
+.nav.quiet-nav:not([aria-current]) { color: var(--mute); }
+.projects { flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; min-height: 36px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.projects:empty { display: none; }
+.projects::-webkit-scrollbar { width: 6px; }
+.projects::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 6px; }
+/* The highlight is one piece that slides to where you are. */
+.here { position: absolute; left: 10px; right: 10px; top: 0; height: 36px; border-radius: 10px; background: var(--hover); pointer-events: none; transition: transform 240ms cubic-bezier(0.3, 1.15, 0.5, 1); }
+.rail-label { flex: none; padding: 16px 10px 5px; font-size: 12.5px; font-weight: 550; color: var(--mute); }
+.grow { flex: 1; }
+
+/* ---------- the sheet and its pages ---------- */
+.sheet { position: relative; min-height: 0; margin: 0 8px 8px 0; border-radius: 16px; background: var(--sheet); box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--edge); overflow: hidden; }
+.view { position: absolute; inset: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 0 22px 40px 34px; }
+.view::-webkit-scrollbar { width: 12px; }
+.view::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 12px; border: 4px solid transparent; background-clip: padding-box; }
+.view > * { max-width: 820px; margin-left: auto; margin-right: auto; } /* on a very wide window the lines stay readable */
+.view.in { animation: view-in 200ms var(--out) backwards; }
+.still .view.in { animation: none; }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+
+.head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 26px 0 14px; background: linear-gradient(to bottom, var(--sheet) 84%, transparent); }
+.head::before { content: ""; position: absolute; inset: 0 -17px 14px; z-index: -1; background: var(--sheet); } /* the highlighted lines are a little wider than the text */
+.head h1 { margin: 0; font-size: 23px; font-weight: 680; letter-spacing: -0.024em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heading { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.heading .tile { width: 30px; height: 30px; border-radius: 10px; font-size: 14.5px; }
+.heading .focus-toggle { margin-left: 6px; }
+.tip { margin-top: -4px; margin-bottom: 6px; font-size: 14px; line-height: 1.55; color: var(--mute); text-wrap: pretty; }
+.tip .key { background: var(--field); }
+.tip.bad { color: var(--bad); }
+.search { position: relative; flex: none; width: 228px; }
+.search svg { position: absolute; left: 11px; top: 10px; color: var(--mute); pointer-events: none; }
+.search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 0; border-radius: 11px; background: var(--field); color: var(--ink); font: inherit; font-size: 13.5px; user-select: text; box-shadow: 0 0 0 1px var(--edge); }
+.search input::placeholder { color: var(--mute); }
+.search input:focus { outline: none; box-shadow: 0 0 0 2px var(--orange); }
+
+/* ---------- the prompts ---------- */
+.day { padding: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.p { margin: 0 -14px; border-radius: 14px; transition: background-color 140ms ease, opacity 180ms ease; }
+.p:hover { background: var(--hover); }
+.p.open { background: var(--group); box-shadow: 0 0 0 1px var(--edge-strong), 0 10px 26px -18px var(--shadow); }
+.p.moving { overflow: hidden; }
+.p.fresh { animation: view-in 320ms var(--out) backwards; }
+.list.reading .p:not(.open) { opacity: 0.55; }
+.list.reading .p:not(.open):hover { opacity: 1; }
+.line1 { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; width: 100%; padding: 11px 14px; border-radius: 14px; text-align: left; cursor: pointer; }
+.line1:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.p.open .line1:focus-visible { outline: none; }
+.time { padding-top: 1px; font-size: 12.5px; line-height: 21px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.words1 { min-width: 0; }
+.goal { font-size: 14.5px; font-weight: 550; line-height: 1.5; letter-spacing: -0.008em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest { margin-top: 1px; font-size: 13.5px; line-height: 1.5; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p.open .goal { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.side { position: relative; display: flex; align-items: center; justify-content: flex-end; min-width: 46px; height: 24px; padding-left: 14px; }
+.chip { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--mute); transition: opacity 120ms ease; }
+.chip.bad { color: var(--bad); }
+.chip .tile { width: 18px; height: 18px; border-radius: 6px; font-size: 10px; }
+.p:not(.open):hover .chip { opacity: 0; } /* the copy button takes its place */
+.copy { position: absolute; right: -4px; top: -3px; opacity: 0; transition: opacity 120ms ease, background-color 140ms ease, color 140ms ease; }
+.p:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
+.copy.done { color: var(--good); }
+
+.body { display: grid; gap: 5px; padding: 0 16px 0 62px; font-size: 14.5px; line-height: 1.56; letter-spacing: -0.008em; overflow-wrap: anywhere; user-select: text; cursor: text; animation: fade-in 220ms ease 50ms backwards; }
+.body:empty { display: none; }
+.body.said, .body .why { color: var(--soft); }
+.body.said { white-space: pre-wrap; }
+.body .point { position: relative; padding-left: 17px; }
+.body .point::before { content: ""; position: absolute; left: 3px; top: 0.66em; width: 5px; height: 5px; border-radius: 50%; background: var(--mute); }
+.body.writing, .p:has(.writing) .goal { opacity: 0.45; transition: opacity 200ms ease; }
+.acts { display: flex; align-items: center; gap: 8px; padding: 14px 12px 12px 62px; animation: fade-in 220ms ease 50ms backwards; }
+.acts .seg { margin-right: auto; }
+
+.none { display: grid; justify-items: center; gap: 6px; padding: 76px 20px; text-align: center; color: var(--mute); font-size: 14px; }
+.none .mark { width: 56px; height: 56px; margin-bottom: 16px; }
+.none b { font-size: 16px; font-weight: 600; color: var(--ink); }
+
+/* ---------- Words ---------- */
+.add { display: flex; align-items: center; gap: 10px; margin-top: 16px; margin-bottom: 14px; }
+.add .field { height: 38px; }
+.add .btn { height: 38px; padding: 0 18px; }
+.word { display: flex; align-items: center; gap: 6px; min-height: 46px; margin: 0 -14px; padding: 0 8px 0 0; border-radius: 12px; transition: background-color 120ms ease; }
+.word:not(.edit):hover { background: var(--hover); }
+.word-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; padding: 12px 0 12px 14px; border: 0; border-radius: 12px; background: transparent; font-size: 14.5px; text-align: left; cursor: pointer; }
+.word-main:focus-visible { outline-offset: -2px; }
+.word-main b { flex: 0 0 auto; max-width: 60%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heard-as { flex: 1; min-width: 0; font-size: 13px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heard-as i { font-style: normal; text-decoration: line-through; text-decoration-color: var(--scroll); }
+.heard-as.hint, .word .icon-btn { opacity: 0; transition: opacity 120ms ease, background-color 140ms ease; }
+.word:hover .heard-as.hint, .word:hover .icon-btn, .word .icon-btn:focus-visible, .word-main:focus-visible .hint { opacity: 1; }
+.word.fresh { animation: view-in 260ms var(--out) backwards; }
+.word.edit { gap: 8px; padding: 8px; background: var(--group); box-shadow: 0 0 0 1px var(--edge-strong); }
+.word.edit .field:first-child { flex: 0 1 180px; font-weight: 600; }
+
+/* ---------- adding a project ---------- */
+.where { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px -8px; font-size: 14px; font-weight: 600; }
+.view > .where { margin-left: auto; max-width: 836px; }
+.where span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folders .row { margin: 0 -10px; }
+#folders .row:hover, #folders .row:focus-within { background: var(--hover); box-shadow: none; }
+
+/* ---------- a short message, and fixing a name in place ---------- */
+.toast { position: fixed; z-index: 5; left: calc(50% + 105px); bottom: 26px; translate: -50% 0; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 270px); min-height: 40px; padding: 8px 16px; border-radius: 13px; background: var(--ink); color: var(--on-ink); font-size: 13.5px; font-weight: 520; box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.5); }
+.toast.in { animation: view-in 200ms var(--out) backwards; }
+.toast button { height: 28px; margin-right: -8px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.fix { position: fixed; z-index: 6; height: 34px; padding: 0 13px; border: 0; border-radius: 11px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.5); animation: view-in 160ms var(--out) backwards; }
+.fix-form { display: flex; gap: 6px; height: auto; padding: 6px; border-radius: 14px; background: var(--group); box-shadow: 0 0 0 1px var(--edge-strong), 0 14px 30px -10px rgba(0, 0, 0, 0.5); cursor: default; }
+.fix-form .field { width: 190px; height: 32px; }

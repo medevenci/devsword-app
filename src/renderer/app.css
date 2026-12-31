@@ -1,0 +1,339 @@
+/*
+ * Devsword window. One soft rounded bar floating over a wide glow, after the composer in the ClickUp
+ * Artifacts film: a single pale surface, no dividing lines, quiet controls, one round action button.
+ * The glow keeps the chosen peach, pink and violet.
+ */
+@font-face {
+  font-family: "Inter";
+  src: url("../../node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+@property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes spin { to { --a: 360deg; } }
+
+:root {
+  color-scheme: light;
+  --ink: #1d1d22; --soft: #5b5b66; --mute: #6e6e79; /* the quietest text still reads easily (4.6:1 on the card) */
+  --surface: rgba(245, 245, 247, 0.97); --raised: #fff; --hover: rgba(20, 20, 40, 0.06);
+  /* Everything else that differs between light and dark. The dark values are in the block right below. */
+  --edge: rgba(20, 20, 40, 0.05); --edge-strong: rgba(20, 20, 40, 0.08); /* the hairline around surfaces and buttons */
+  --lift: rgba(20, 20, 40, 0.1); --lift-strong: rgba(20, 20, 40, 0.2); /* small shadows under raised things */
+  --top-light: rgba(255, 255, 255, 0.9); /* the thin light line along a surface's top edge */
+  --shadow: rgba(70, 40, 110, 0.34); --shadow-orb: rgba(70, 40, 110, 0.42);
+  --on-ink: #fff; /* an icon on an --ink background */
+  --button: #4a4a55; --good: #15803d;
+  --shine: #1d1d22; --shine-base: #7b7b86; --chip-shine: #c3c3cc; --chip-base: #5b5b66; /* the moving highlight in waiting text */
+  --scroll: rgba(20, 20, 40, 0.16);
+  --switch-off: #dad9de; --switch-ring: rgba(0, 0, 0, 0.08);
+  --peach: #ffb067; --pink: #ff4fa8; --violet: #9a6bff; --blue: #4f8cff; --sky: #7ce0ff;
+  --orange: #ea580c;
+  --out: cubic-bezier(0.16, 1, 0.3, 1); /* things arriving: fast start, soft landing */
+  --morph: cubic-bezier(0.22, 1, 0.36, 1); /* the surface changing shape: the same idea, a touch gentler, so a big shape does not snap */
+}
+/* Dark mode. The main process decides which one applies (menu > Appearance: match Windows, light or dark) and
+   the page sees it as the usual prefers-color-scheme. Same layout, same glow and logo colours: a dark surface,
+   light text, and edges drawn with light instead of shadow. Text keeps at least 6:1 against the surface. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #f3f3f6; --soft: #b9b9c4; --mute: #9c9ca8;
+    --surface: rgba(28, 28, 33, 0.97); --raised: #34343d; --hover: rgba(255, 255, 255, 0.08);
+    --edge: rgba(255, 255, 255, 0.09); --edge-strong: rgba(255, 255, 255, 0.15);
+    --lift: rgba(0, 0, 0, 0.35); --lift-strong: rgba(0, 0, 0, 0.55);
+    --top-light: rgba(255, 255, 255, 0.09);
+    --shadow: rgba(0, 0, 0, 0.6); --shadow-orb: rgba(0, 0, 0, 0.6);
+    --on-ink: #1b1b20;
+    --button: #d6d6de; --good: #4ade80;
+    --shine: #fff; --shine-base: #8d8d99; --chip-shine: #fff; --chip-base: #a5a5b0;
+    --scroll: rgba(255, 255, 255, 0.2);
+    --switch-off: #3d3d46; --switch-ring: rgba(255, 255, 255, 0.1);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+body { font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-optical-sizing: auto; color: var(--ink);
+  font-size: 14px; letter-spacing: -0.006em; user-select: none; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button { font: inherit; letter-spacing: inherit; color: inherit; }
+p { margin: 0; }
+
+/* The bar stands on a fixed line near the bottom of a transparent window much larger than it: its bottom edge never
+   moves and it grows upward, and the glow fades out before the window ends. */
+.stage { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 96px; }
+.shell { position: relative; width: 540px; isolation: isolate; transform-origin: var(--disc-x) var(--disc-y); }
+
+/* Where the logo's disc sits. You can drag Devsword to where you want it: it then rests at the left, the middle or
+   the right of the screen, at any height. The disc is at that end of the card (data-side on #shell, set by app.js)
+   and on the card's bottom edge; in the upper half of the screen it is on the top edge instead (class "top" on
+   .stage), and the card opens downward, so it always has room. Everything that belongs to the disc is placed with
+   these variables. */
+.shell { --disc-x: 50%; --disc-y: calc(100% - 32px); --disc-top: auto; --disc-bottom: 0px; --halo-top: auto; --halo-bottom: -16px;
+  --disc-clip: inset(calc(100% - 64px) calc(100% - var(--disc-x) - 32px) 0 calc(var(--disc-x) - 32px) round 32px); }
+.shell[data-side="left"] { --disc-x: 32px; }
+.shell[data-side="right"] { --disc-x: calc(100% - 32px); }
+.stage.top { align-items: flex-start; padding-bottom: 0; padding-top: 96px; }
+.stage.top .shell { --disc-y: 32px; --disc-top: 0px; --disc-bottom: auto; --halo-top: -16px; --halo-bottom: auto;
+  --disc-clip: inset(0 calc(100% - var(--disc-x) - 32px) calc(100% - 64px) calc(var(--disc-x) - 32px) round 32px); }
+.shell.dragging, .shell.dragging * { cursor: grabbing !important; }
+
+/* How things move here: only opacity, transform and clip-path ever change, and nothing blurred changes its size or
+   its picture while it moves. A blur or a big soft shadow is slow to draw again, so each one sits on its own still
+   layer that only fades (the halo also scales): the graphics card can do that without drawing anything again. */
+
+/* ---------- the surface ---------- */
+/* The card is the surface. It is either whole, or cut down to a round disc at its bottom centre (the logo's home
+   while you talk). clip-path moves between the two, so nothing is laid out again on the way. */
+.card { position: relative; border-radius: 26px; background: var(--surface); box-shadow: inset 0 1px 0 var(--top-light);
+  clip-path: inset(0 0 0 0 round 26px); transition: clip-path 460ms var(--morph); }
+.shell[data-mode="orb"] .card { clip-path: var(--disc-clip); pointer-events: none;
+  transition: clip-path 380ms var(--morph); } /* closing is a little quicker than opening */
+/* The disc keeps the card's thin light line along its top edge. */
+.card::after { content: ""; position: absolute; left: calc(var(--disc-x) - 32px); top: var(--disc-top); bottom: var(--disc-bottom); width: 64px; height: 64px; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 1px 0 var(--top-light); opacity: 0; transition: opacity 110ms ease; }
+.shell[data-mode="orb"] .card::after { opacity: 1; transition: opacity 200ms ease 200ms; }
+
+/* In the disc the card's contents are hidden, so only the surface colour shows under the logo. Opening, they fade
+   in (the area above also rises a little) once the surface is most of the way open, the bottom row a moment before
+   what is above it; closing, they are gone before the shape gets small. The bottom row only ever fades: it must
+   never get a transform, because app.js measures where its logo sits. (.content and .bar are further down.) */
+.shell[data-mode="orb"] .content { opacity: 0; transform: translateY(8px); transition: height 300ms var(--out), opacity 110ms ease, transform 110ms ease; }
+.shell[data-mode="orb"] .bar { opacity: 0; transition: opacity 110ms ease; }
+
+/* ---------- the shadows ---------- */
+/* clip-path would cut a shadow drawn by the card itself, so the shadows are two empty layers under it, one in the
+   card's shape and one in the disc's. A shadow shows up only once the surface has taken its shape, as if it had
+   just landed, and goes at once when the surface starts to change. */
+.shade { position: absolute; pointer-events: none; opacity: 0; will-change: opacity; transition: opacity 120ms ease; }
+.shade-card { inset: 0; border-radius: 26px; box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--edge), 0 26px 50px -22px var(--shadow); }
+.shade-orb { left: calc(var(--disc-x) - 32px); top: var(--disc-top); bottom: var(--disc-bottom); width: 64px; height: 64px; border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--edge), 0 12px 24px -10px var(--shadow-orb); }
+.shell[data-mode="card"] .shade-card { opacity: 1; transition: opacity 320ms ease 200ms; }
+.shell[data-mode="orb"] .shade-orb { opacity: 1; transition: opacity 240ms ease 200ms; }
+
+/* ---------- the light behind ---------- */
+/* Two glows, a wide one for the card and a round halo for the disc; the one that is not in use stays at 0. Each is
+   two still, blurred pictures of the same three colours in a different order. The colours drift because one picture
+   fades out while the other fades in; the two are added together, so the light is equally strong all the way. */
+.glow { position: absolute; z-index: -1; pointer-events: none; isolation: isolate; opacity: 0; will-change: opacity; transition: opacity 500ms ease; }
+.glow i { position: absolute; inset: 0; border-radius: inherit; mix-blend-mode: plus-lighter;
+  background: linear-gradient(100deg, #ff9a62, #ff7eb6 50%, #9b7bff); animation: glow-b 9s ease-in-out infinite alternate; }
+.glow i + i { opacity: 0; background: linear-gradient(100deg, #ff7eb6, #9b7bff 50%, #ff9a62); animation-name: glow-a; }
+@keyframes glow-a { from { opacity: 0; } to { opacity: 1; } }
+@keyframes glow-b { from { opacity: 1; } to { opacity: 0; } }
+.glow-card { inset: -16px -22px; border-radius: 64px; }
+.glow-card i { filter: blur(36px); }
+/* Around the disc the halo swells with your voice (--level is set from the microphone, 0 to 1, on #orbGlow). */
+.glow-orb { left: calc(var(--disc-x) - 48px); top: var(--halo-top); bottom: var(--halo-bottom); width: 96px; height: 96px; border-radius: 50%; will-change: opacity, transform;
+  transform: scale(calc(1 + var(--level, 0) * 0.45)); transition: opacity 500ms ease, transform 140ms ease-out; }
+.glow-orb i { filter: blur(24px); }
+/* The light comes a beat after the surface it belongs to. */
+.shell[data-mode="card"] .glow-card { opacity: 0.46; transition-delay: 90ms; }
+.shell[data-mode="card"]:has(.card[data-state="listening"]) .glow-card { opacity: 0.78; }
+.shell[data-mode="card"]:has(.card:is([data-state="transcribing"], [data-state="rewriting"])) .glow-card { opacity: 0.62; }
+.shell[data-mode="orb"] .glow-orb { opacity: 0.7; transition-delay: 90ms, 0s; }
+.shell[data-mode="orb"]:has(.card[data-state="listening"]) .glow-orb { opacity: 0.95; }
+/* The glow of the shape being left goes out quickly, or it would still be seen through the pale surface that
+   opens over it (found on film: a faint ringed halo in the middle of the opening card). */
+.shell[data-mode="card"] .glow-orb { transition: opacity 140ms ease, transform 140ms ease-out; }
+.shell[data-mode="orb"] .glow-card { transition: opacity 160ms ease; }
+
+/* ---------- the logo in the disc ---------- */
+/* app.js shows it (class orb-on) and hides it at exact moments, with no fade: it trades places with the card's own
+   logo, and app.js itself moves it between the disc and the bottom row. So no transition and no transform here.
+   (visibility as well as opacity: a hidden logo is then not painted at all, and its colours repaint every frame.) */
+.orb { position: absolute; left: calc(var(--disc-x) - 32px); top: var(--disc-top); bottom: var(--disc-bottom); width: 64px; height: 64px; display: grid; place-items: center; pointer-events: none; opacity: 0; visibility: hidden; }
+.shell.orb-on .orb { opacity: 1; visibility: visible; }
+.shell[data-mode="orb"].orb-on .orb { pointer-events: auto; cursor: pointer; border-radius: 50%; } /* click it to talk or to finish; drag it to put it somewhere else */
+.orb .mark { width: 38px; height: 38px; }
+.shell.travelling #mark { opacity: 0; } /* the card's own logo hides while the other one is on its way to it */
+
+/* ---------- the orb at rest (Settings: always show the orb) ---------- */
+/* Between dictations it stays on the screen: smaller, dimmer, and quite still. The colours stop where they are
+   (nothing is drawn again, so it costs nothing) and go on when the mouse is on it. Called on, it grows back to
+   its full size with the same small overshoot it arrives with; coming to rest, it shrinks once the card has
+   closed. "scale" is a property of its own, so it does not get in the way of the arriving and leaving below. */
+.shell { transition: scale 300ms cubic-bezier(0.3, 1.45, 0.5, 1); }
+.shell.rest { scale: 0.72; transition: scale 380ms var(--out) 320ms; }
+.shell.rest[data-mode="orb"] .card { transition: clip-path 440ms cubic-bezier(0.5, 0, 0.15, 1); } /* must match RESTING and SETTLE in app.js */
+.shell.rest[data-mode="orb"] .glow-card { transition: opacity 260ms ease; }
+.shell.rest[data-mode="orb"] .shade-orb { transition: opacity 240ms ease 380ms; }
+.shell.rest:has(.orb:hover) { scale: 0.84; transition: scale 220ms cubic-bezier(0.3, 1.45, 0.5, 1); }
+.shell.rest:has(.orb:active) { scale: 0.77; transition: scale 90ms ease-out; }
+.shell.rest[data-mode="orb"] .glow-orb { opacity: 0.22; }
+.shell.rest[data-mode="orb"]:has(.orb:hover) .glow-orb { opacity: 0.6; transition-duration: 220ms, 140ms; transition-delay: 0s; }
+.shell.rest:not(:has(.orb:hover)) :is(.glow i, .mark-glow, .mark-fluid) { animation-play-state: paused; }
+.shell.rest:not(:has(.orb:hover)) .mark-fluid::before { animation-play-state: paused; }
+
+.shell.no-anim, .shell.no-anim *, .shell.no-anim *::before, .shell.no-anim *::after { transition: none !important; }
+
+/* ---------- arriving and leaving ---------- */
+/* The card rises into place; the disc pops in with a small soft overshoot; the light behind follows a beat later.
+   Both leave the same way: down and a little smaller, speeding up. */
+.shell.enter { --arrive: card-in 340ms var(--out) backwards; animation: var(--arrive); }
+.shell[data-mode="orb"].enter { --arrive: orb-in 380ms cubic-bezier(0.3, 1.45, 0.5, 1) backwards; }
+.shell.enter .glow { animation: glow-in 600ms ease-out backwards; }
+.shell.leave { animation: shell-out 200ms cubic-bezier(0.7, 0, 0.84, 0) forwards; }
+/* Leaving with the arrival's class still on: the (finished) arrival stays in the list, so that it does not play a
+   second time when the leaving is called off, for example because the mouse came back onto the card. */
+.shell.enter.leave { animation: var(--arrive), shell-out 200ms cubic-bezier(0.7, 0, 0.84, 0) forwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
+@keyframes orb-in { from { opacity: 0; transform: translateY(10px) scale(0.55); } }
+@keyframes glow-in { from { opacity: 0; } }
+@keyframes shell-out { to { opacity: 0; transform: translateY(8px) scale(0.96); } }
+
+/* ---------- the content area: its height follows what is inside, smoothly ---------- */
+.content { overflow: hidden; transition: height 300ms var(--out), opacity 240ms ease 200ms, transform 420ms var(--out) 200ms; }
+/* A prompt taller than the card scrolls, and fades out at the edges instead of being cut by them. */
+.content.scroll { overflow-y: auto; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 14px), transparent 100%); }
+.content.scroll .inner { padding-bottom: 16px; }
+.inner { padding: 20px 24px 4px; }
+.content::-webkit-scrollbar, .chooser-list::-webkit-scrollbar { width: 10px; }
+.content::-webkit-scrollbar-thumb, .chooser-list::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+
+/* The single line: a hint, what is happening, or what went wrong. */
+.line { font-size: 17px; line-height: 1.5; letter-spacing: -0.013em; color: var(--mute); min-height: 26px; text-wrap: pretty; }
+.card[data-state="listening"] .line, .card[data-state="error"] .line { color: var(--ink); }
+.line.shimmer { width: fit-content; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(90deg, var(--shine-base) 0 38%, var(--shine) 50%, var(--shine-base) 62% 100%); background-size: 260% 100%;
+  animation: shimmer 1.7s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -62% 0; } }
+.key { display: inline-block; margin: 0 2px; padding: 1px 7px 2px; border-radius: 7px; background: var(--raised); color: var(--soft);
+  font-size: 12.5px; font-weight: 550; letter-spacing: 0; vertical-align: 1.5px;
+  box-shadow: 0 0 0 1px var(--edge-strong), 0 1px 0 1px var(--edge); }
+
+/* A small turning ring: "wait, this is still going". One stands in for the folder icon while a project is being
+   read, one goes in front of the status line. It is drawn with borders, not with the text colour, so it stays
+   visible where the shimmer makes the text itself transparent. */
+.spin, #line.busy::before { box-sizing: border-box; flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(234, 88, 12, 0.22); border-top-color: var(--orange); animation: turn 700ms linear infinite; }
+.spin { display: none; }
+#line.busy::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 10px; vertical-align: -2px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* The rewritten prompt. Letters are added and animated by blur.js. */
+.prompt { font-size: 16.5px; line-height: 1.58; letter-spacing: -0.011em; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.prompt .w { white-space: nowrap; }
+.prompt .l { opacity: 0; } /* invisible until the front reaches it; only letters in mid-flight carry a blur */
+.prompt .l.on { animation: letter-in 200ms cubic-bezier(0.2, 0, 0, 1) both; }
+.prompt .l.in { opacity: 1; }
+@keyframes letter-in { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: blur(0); } }
+.note { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--soft); transition: opacity 300ms ease; }
+.heard { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--soft); user-select: text; white-space: pre-wrap; }
+.quiet { height: 28px; margin: 8px 0 0 -8px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--mute); font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, opacity 300ms ease; }
+.quiet:hover { background: var(--hover); color: var(--ink); }
+/* Held back: it already takes its space, so the card does not jump when it shows. It hides at once, and fades in
+   when the class comes off. */
+.ghost { opacity: 0; pointer-events: none; transition: none; }
+
+/* ---------- the bottom row ---------- */
+.bar { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; transition: opacity 240ms ease 170ms; }
+.spacer { flex: 1; }
+.label { font-size: 14px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0 4px 0 -2px; }
+
+.folder { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 190px; height: 30px; padding: 0 10px 0 8px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--soft); cursor: pointer; font-size: 13.5px; font-weight: 500;
+  animation: chip-in 260ms var(--out) both; transition: background-color 140ms ease, color 140ms ease; }
+.folder:hover { background: var(--hover); color: var(--ink); }
+.folder span:not(.spin) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder svg { flex: none; color: var(--orange); animation: icon-in 200ms var(--out) backwards; }
+.folder.failed svg { color: #c2410c; opacity: 0.55; }
+.folder.loading span:not(.spin) { color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(90deg, var(--chip-base) 0 38%, var(--chip-shine) 50%, var(--chip-base) 62% 100%); background-size: 260% 100%; animation: shimmer 1.7s linear infinite; }
+/* While the project is being read the ring takes the folder icon's place; each pops in like the round button's icons. */
+.folder.loading .spin { display: block; animation: turn 700ms linear infinite, icon-in 200ms var(--out) backwards; }
+.folder.loading svg { display: none; }
+@keyframes chip-in { from { opacity: 0; transform: translateX(-8px); } }
+
+/* The round button: the one action that makes sense right now. */
+.round { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--raised); color: var(--button); cursor: pointer;
+  box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--lift);
+  transition: box-shadow 160ms ease, background-color 200ms ease, color 200ms ease, scale 100ms ease-out; }
+.round:hover { box-shadow: 0 0 0 1px var(--edge-strong), 0 4px 10px -2px var(--lift-strong); color: var(--ink); }
+.round:active { scale: 0.94; }
+.round svg { display: none; }
+.round[data-icon="mic"] .i-mic, .round[data-icon="stop"] .i-stop, .round[data-icon="x"] .i-x,
+.round[data-icon="copy"] .i-copy, .round[data-icon="check"] .i-check, .round[data-icon="retry"] .i-retry { display: block; animation: icon-in 200ms var(--out) both; }
+@keyframes icon-in { from { opacity: 0; scale: 0.7; } }
+.card[data-state="listening"] .round { background: var(--ink); color: var(--on-ink); }
+.round[data-icon="check"] { color: var(--good); }
+
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---------- the Bars mark: shape drawn by bars.js every frame, colour that keeps turning ---------- */
+.mark { position: relative; width: 34px; height: 34px; flex: none; }
+.mark-glow { position: absolute; inset: 6%; border-radius: 50%; filter: blur(7px); opacity: 0.4;
+  background: conic-gradient(from var(--a), var(--peach), var(--pink), var(--violet), var(--blue), var(--peach)); animation: spin 16s linear infinite;
+  transition: opacity 300ms ease; }
+/* Both logos (the card's and the disc's) glow brighter while it listens or thinks, so trading one for the other shows nothing. */
+.shell:has(.card:is([data-state="listening"], [data-state="transcribing"], [data-state="rewriting"])) .mark-glow { opacity: 0.8; }
+.mark-shape { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.mark-fluid { position: absolute; inset: -20%; filter: blur(3px) saturate(1.25);
+  background: conic-gradient(from var(--a) at 42% 46%, var(--peach), var(--pink), var(--violet), var(--blue), var(--sky), var(--peach));
+  animation: spin 14s linear infinite; }
+.mark-fluid::before { content: ""; position: absolute; inset: 0; mix-blend-mode: screen; opacity: 0.85;
+  background: conic-gradient(from var(--a) at 64% 60%, transparent 0 18%, var(--pink) 34%, transparent 52%, var(--blue) 72%, transparent 90%);
+  animation: spin 9s linear infinite reverse; }
+.mark-gloss { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0) 46%, rgba(50,10,110,0.14)); }
+
+/* ---------- the folder chooser (our own, not the Windows dialog) ---------- */
+.chooser { animation: fade-in 240ms var(--out) both; margin: -4px -10px 0; }
+@keyframes fade-in { from { opacity: 0; } }
+.chooser-head { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; }
+.chooser-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chooser-title span { color: var(--mute); font-weight: 450; }
+.chooser-head .quiet { margin: 0; }
+.icon-btn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--soft); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease; }
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+.icon-btn:disabled { visibility: hidden; }
+.chooser-list { max-height: 196px; overflow-y: auto; padding-bottom: 20px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%); }
+.group { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 500; color: var(--mute); }
+.row { display: flex; align-items: center; border-radius: 12px; transition: background-color 120ms ease; }
+.row:hover, .row:focus-within { background: var(--raised); box-shadow: 0 0 0 1px var(--edge); }
+.row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 10px; border: 0; background: transparent; cursor: pointer; text-align: left; border-radius: 12px; font-size: 14.5px; font-weight: 500; }
+.row-main > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; font-size: 12px; font-weight: 650; text-transform: uppercase; }
+.tile.t0 { background: #ffe9d6; color: #b4530a; } .tile.t1 { background: #ffe0ee; color: #b81d6b; } .tile.t2 { background: #ebe3ff; color: #5b34c9; }
+.tile.t3 { background: #dfeaff; color: #1f55c4; } .tile.t4 { background: #dcf3ee; color: #0e7a63; }
+/* In dark mode: deep tints with light letters instead of pastels. (Here, after the light ones, so these win.) */
+@media (prefers-color-scheme: dark) {
+  .tile.t0 { background: #4a2e14; color: #ffbe85; } .tile.t1 { background: #4a1a33; color: #ff9ccb; } .tile.t2 { background: #2f2459; color: #c3b0ff; }
+  .tile.t3 { background: #1c2f57; color: #9fc0ff; } .tile.t4 { background: #123c34; color: #7fe0c8; }
+}
+.row .tick { flex: none; color: var(--orange); margin-right: 2px; }
+.row .icon-btn { margin-right: 5px; opacity: 0; }
+.row:hover .icon-btn, .row .icon-btn:focus-visible { opacity: 1; }
+.empty { padding: 12px 10px; color: var(--mute); font-size: 14px; }
+
+/* ---------- Focus toggle (version 3), from effects/focus-toggle-demo.html ---------- */
+.focus-toggle {
+  --ft-off: var(--switch-off); --ft-on: #ea580c; --ft-on-2: #ff8a3d;
+  --ft-w: 96px; --ft-h: 30px; --ft-knob-w: 58px; --ft-pad: 3px;
+  --ft-travel: calc(var(--ft-w) - var(--ft-knob-w) - var(--ft-pad) * 2);
+  position: relative; width: var(--ft-w); height: var(--ft-h); padding: 0; border: 0; border-radius: 999px; flex: none;
+  background: var(--ft-off); cursor: pointer;
+}
+.focus-toggle::before { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0;
+  background: linear-gradient(90deg, var(--ft-on-2), var(--ft-on)); transition: opacity 240ms var(--out); }
+.focus-toggle[aria-pressed="true"]::before { opacity: 1; }
+.focus-toggle:focus-visible { outline-offset: 3px; }
+.ft-knob { position: absolute; top: var(--ft-pad); bottom: var(--ft-pad); left: var(--ft-pad); right: calc(var(--ft-pad) + var(--ft-travel));
+  background: #fff; border-radius: 999px; pointer-events: none;
+  box-shadow: 0 1px 2px rgba(40, 20, 0, 0.26), 0 0 0 0 rgba(0, 0, 0, 0);
+  transition: box-shadow 160ms ease, scale 90ms ease-out; }
+.focus-toggle[aria-pressed="true"] .ft-knob { left: calc(var(--ft-pad) + var(--ft-travel)); right: var(--ft-pad); }
+.focus-toggle:hover .ft-knob { box-shadow: 0 1px 2px rgba(40, 20, 0, 0.26), 0 0 0 6px var(--switch-ring); }
+.focus-toggle[aria-pressed="true"]:hover .ft-knob { box-shadow: 0 1px 2px rgba(40, 20, 0, 0.26), 0 0 0 6px rgba(236, 72, 72, 0.16); }
+.focus-toggle:active .ft-knob { scale: 0.96; }
+.ft-label { position: absolute; top: var(--ft-pad); left: var(--ft-pad); width: var(--ft-knob-w);
+  height: calc(var(--ft-h) - var(--ft-pad) * 2); display: flex; align-items: center; justify-content: center;
+  font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: #8f8a85; pointer-events: none;
+  transition: color 240ms var(--out); }
+.focus-toggle[aria-pressed="true"] .ft-label { color: var(--ft-on); transform: translateX(var(--ft-travel)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

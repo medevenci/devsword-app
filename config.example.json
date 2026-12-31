@@ -1,0 +1,9 @@
+{
+  "apiKey": "PASTE-YOUR-OPENROUTER-KEY-HERE",
+  "hotkey": "Ctrl+Shift+Space",
+  "sttModel": "microsoft/mai-transcribe-2.5",
+  "rewriteModel": "deepseek/deepseek-v4.1-flash-1214",
+  "projectsRoot": "",
+  "autoPaste": true,
+  "claudeToken": ""
+}
