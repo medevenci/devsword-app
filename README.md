@@ -4,7 +4,7 @@
 
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) ![Windows](https://img.shields.io/badge/platform-Windows-lightgrey) ![Node.js 22.12+](https://img.shields.io/badge/node-22.12%2B-green)
 
-You describe what you want in everyday words, in English, in French or in both at once. Dev'sword writes it as a clear prompt for a coding agent such as Claude Code, and pastes it where your cursor is.
+You describe what you want in everyday words, in English, in French or in both at once. Dev'sword writes it as a clear prompt for your coding agent, and pastes it where your cursor is.
 
 ![Before and after: a long spoken request about a sign-up page, and the short, clear prompt written from it](docs/before-after.webp)
 
@@ -21,7 +21,7 @@ npm run shortcut
 
 Dev'sword is on your Desktop now. Open it and paste your [OpenRouter](https://openrouter.ai) key in Settings. You only pay for the AI you use: about $0.60 for 1,000 dictations at the prices of December 2026.
 
-Or let Claude Code do it: *"Install https://github.com/medevenci/devsword-app and put its shortcut on my Desktop."*
+Or let your coding agent do it: *"Install https://github.com/medevenci/devsword-app and put its shortcut on my Desktop."*
 
 ## What it does
 
