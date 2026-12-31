@@ -2,7 +2,9 @@
 
 # Dev'sword
 
-You describe what you want in everyday words, in English, in French or in both at once. Dev'sword writes it as a clear prompt for a coding agent such as Claude Code, and pastes it where your cursor is. A small app for Windows.
+You describe what you want in everyday words, in English, in French or in both at once. Dev'sword writes it as a clear prompt for a coding agent such as Claude Code, and pastes it where your cursor is.
+
+**[Install it](#install)** · for Windows · free and open source, you only pay for the AI you use, about $0.60 for 1,000 dictations
 
 ![Before and after: a long spoken request about a sign-up page, and the short, clear prompt written from it](docs/before-after.webp)
 
@@ -35,25 +37,50 @@ Every prompt is kept in the window, by day and by project.
   <img alt="The Dev'sword window with past prompts, by day and by project" src="docs/window-light.png">
 </picture>
 
-## What you need
-
-- Windows 10 or 11 (made and tested on Windows 11)
-- [Node.js](https://nodejs.org) 22.12 or newer
-- An [OpenRouter](https://openrouter.ai) key with a little credit. You pay OpenRouter for what you use: at the prices of December 2026, 1,000 dictations of 15 seconds come to about $0.60.
-- Only for *Focus*: [Claude Code](https://code.claude.com)
-
 ## Install
 
-Download this repository (**Code** > **Download ZIP**, then unpack it) or clone it. Open a terminal in its folder and run:
+You need three things:
+
+- **Windows 10 or 11** (made and tested on Windows 11)
+- **[Node.js](https://nodejs.org)** 22.12 or newer
+- **An [OpenRouter](https://openrouter.ai) key** with a little credit. That is what you pay for the AI: at the prices of December 2026, 1,000 dictations of 15 seconds come to about $0.60.
+
+Then choose the way you like.
+
+### Download and double-click
+
+1. Click **Code** > **Download ZIP** at the top of this page, and unpack it in a folder where it can stay.
+2. Double-click **Start Devsword.cmd**. The first time, it installs what the app needs, which takes a minute or two. Windows may warn you, because it does not know who made the file: choose **More info** > **Run anyway**.
+3. The window opens on **Settings**. Paste your OpenRouter key there, and you are ready.
+
+### Let your AI agent do it
+
+Paste this into Claude Code, or another agent that can run commands on your computer:
+
+```text
+Install Dev'sword on this Windows PC from https://github.com/medevenci/devsword-app
+1. Check that Node.js 22.12 or newer and Git are installed. If one is missing, tell me and help me install it.
+2. Ask me which folder to put it in, and clone the repository there.
+3. Run "npm install" in it.
+4. Put a shortcut to "Start Devsword.cmd" on my Desktop, with assets\icon.ico as its icon.
+5. Start the app with that shortcut.
+Do not ask me for my OpenRouter key and do not write it anywhere: I will paste it in the app's Settings myself.
+```
+
+### With commands
 
 ```
+git clone https://github.com/medevenci/devsword-app
+cd devsword-app
 npm install
 npm start
 ```
 
-The first start downloads Electron, so it takes a little longer. Then the window opens on **Settings**. Paste your OpenRouter key there, and you are ready.
+Started this way, the app belongs to that terminal. **Start Devsword.cmd** starts it on its own.
 
-From then on it lives in the tray, at the bottom right of the taskbar. To have it always there, turn on **Start with Windows** in Settings.
+### After that
+
+Dev'sword lives in the tray, at the bottom right of the taskbar. Turn on **Start with Windows** in Settings to have it always there.
 
 ## Use
 
@@ -63,7 +90,7 @@ From then on it lives in the tray, at the bottom right of the taskbar. To have i
 
 You can change the shortcut, switch off the pasting, and choose light or dark in Settings.
 
-For *Focus*, choose a project's folder under **Add a project**. If Dev'sword says that Claude Code is not signed in, run `claude setup-token` in a terminal and paste the pass it prints in Settings.
+For *Focus* you also need [Claude Code](https://code.claude.com). Choose a project's folder under **Add a project**. If Dev'sword says that Claude Code is not signed in, run `claude setup-token` in a terminal and paste the pass it prints in Settings.
 
 ## Where your words go
 
