@@ -1,2 +1,0 @@
-# Windows reads .cmd files with its own line endings: keep them exactly as they are.
-*.cmd -text

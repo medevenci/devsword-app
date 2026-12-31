@@ -5,6 +5,7 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron . --show",
+    "shortcut": "node tools/shortcut.js",
     "test": "node --test \"test/*.test.js\""
   },
   "license": "MIT",

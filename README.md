@@ -2,11 +2,26 @@
 
 # Dev'sword
 
+[![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) ![Windows](https://img.shields.io/badge/platform-Windows-lightgrey) ![Node.js 22.12+](https://img.shields.io/badge/node-22.12%2B-green)
+
 You describe what you want in everyday words, in English, in French or in both at once. Dev'sword writes it as a clear prompt for a coding agent such as Claude Code, and pastes it where your cursor is.
 
-**[Install it](#install)** · for Windows · free and open source, you only pay for the AI you use, about $0.60 for 1,000 dictations
-
 ![Before and after: a long spoken request about a sign-up page, and the short, clear prompt written from it](docs/before-after.webp)
+
+## Install
+
+Windows, with [Node.js](https://nodejs.org) 22.12 or newer:
+
+```bash
+git clone https://github.com/medevenci/devsword-app
+cd devsword-app
+npm install
+npm run shortcut
+```
+
+Dev'sword is on your Desktop now. Open it and paste your [OpenRouter](https://openrouter.ai) key in Settings. You only pay for the AI you use: about $0.60 for 1,000 dictations at the prices of December 2026.
+
+Or let Claude Code do it: *"Install https://github.com/medevenci/devsword-app and put its shortcut on my Desktop."*
 
 ## What it does
 
@@ -37,56 +52,13 @@ Every prompt is kept in the window, by day and by project.
   <img alt="The Dev'sword window with past prompts, by day and by project" src="docs/window-light.png">
 </picture>
 
-## Install
-
-You need three things:
-
-- **Windows 10 or 11** (made and tested on Windows 11)
-- **[Node.js](https://nodejs.org)** 22.12 or newer
-- **An [OpenRouter](https://openrouter.ai) key** with a little credit. That is what you pay for the AI: at the prices of December 2026, 1,000 dictations of 15 seconds come to about $0.60.
-
-Then choose the way you like.
-
-### Download and double-click
-
-1. Click **Code** > **Download ZIP** at the top of this page, and unpack it in a folder where it can stay.
-2. Double-click **Start Devsword.cmd**. The first time, it installs what the app needs, which takes a minute or two. Windows may warn you, because it does not know who made the file: choose **More info** > **Run anyway**.
-3. The window opens on **Settings**. Paste your OpenRouter key there, and you are ready.
-
-### Let your AI agent do it
-
-Paste this into Claude Code, or another agent that can run commands on your computer:
-
-```text
-Install Dev'sword on this Windows PC from https://github.com/medevenci/devsword-app
-1. Check that Node.js 22.12 or newer and Git are installed. If one is missing, tell me and help me install it.
-2. Ask me which folder to put it in, and clone the repository there.
-3. Run "npm install" in it.
-4. Put a shortcut to "Start Devsword.cmd" on my Desktop, with assets\icon.ico as its icon.
-5. Start the app with that shortcut.
-Do not ask me for my OpenRouter key and do not write it anywhere: I will paste it in the app's Settings myself.
-```
-
-### With commands
-
-```
-git clone https://github.com/medevenci/devsword-app
-cd devsword-app
-npm install
-npm start
-```
-
-Started this way, the app belongs to that terminal. **Start Devsword.cmd** starts it on its own.
-
-### After that
-
-Dev'sword lives in the tray, at the bottom right of the taskbar. Turn on **Start with Windows** in Settings to have it always there.
-
 ## Use
 
 1. Click where the prompt should go: a chat, a terminal, an editor.
 2. Hold **Ctrl + Shift + Space** and talk.
 3. Let go. The prompt is pasted, and stays on the clipboard.
+
+Dev'sword lives in the tray, at the bottom right of the taskbar. Turn on **Start with Windows** in Settings to have it always there.
 
 You can change the shortcut, switch off the pasting, and choose light or dark in Settings.
 
@@ -110,7 +82,7 @@ It records only while you hold the shortcut, or from one tap or click to the nex
 
 ## For developers
 
-Electron, plain JavaScript, no build step. `src/main` is the app, `src/renderer` its windows. `npm test` runs the tests, without internet or cost. `npx electron tools/window-test.js <folder>` tries everything in the main window and takes pictures, with an empty profile of its own.
+Electron, plain JavaScript, no build step. `npm start` runs it from the terminal. `src/main` is the app, `src/renderer` its windows. `npm test` runs the tests, without internet or cost. `npx electron tools/window-test.js <folder>` tries everything in the main window and takes pictures, with an empty profile of its own.
 
 ## Licence
 
