@@ -9,7 +9,8 @@ const DEEPSEEK = "deepseek/deepseek-v4.1-flash-1214"
 const written = (text) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n`)
 
 // Stands in for OpenRouter; `answers` are given one after the other. Returns what was asked.
-async function ask(model, ...answers) {
+const ask = (model, ...answers) => askFor("make the title bigger", model, ...answers)
+async function askFor(transcript, model, ...answers) {
   const real = globalThis.fetch
   const asked = []
   globalThis.fetch = async (url, options) => {
@@ -17,7 +18,7 @@ async function ask(model, ...answers) {
     return answers.shift()
   }
   try {
-    return { asked, text: await rewrite({ apiKey: "secret", model, transcript: "make the title bigger", brief: null, words: [], terms: [] }) }
+    return { asked, text: await rewrite({ apiKey: "secret", model, transcript, brief: null, words: [], terms: [] }) }
   } finally {
     globalThis.fetch = real
   }
@@ -46,6 +47,13 @@ test("when nobody offers DeepSeek at that price, it is asked again without the l
   assert.equal(asked.length, 2)
   assert.equal(asked[1].provider.max_price, undefined)
   assert.equal(asked[1].provider.data_collection, "deny")
+})
+
+test("a long text you typed has room for a long prompt; a dictation is asked as before", async () => {
+  const short = await ask(DEEPSEEK, written("<prompt>Done.</prompt>"))
+  assert.equal(short.asked[0].max_tokens, 1200)
+  const long = await askFor("make it blue ".repeat(900), DEEPSEEK, written("<prompt>Done.</prompt>"))
+  assert.ok(long.asked[0].max_tokens >= 5000)
 })
 
 test("another model is asked as before", async () => {

@@ -26,6 +26,10 @@ html, body { background: var(--page); }
 .nav .on-now { flex: none; font-size: 12px; font-weight: 600; color: var(--orange); }
 .nav .spin.on { display: block; width: 13px; height: 13px; }
 .nav.quiet-nav:not([aria-current]) { color: var(--mute); }
+.nav.new-version, .nav.new-version:hover { color: var(--orange); }
+.nav.new-version .spin { display: none; width: 13px; height: 13px; margin: 0 5.5px; }
+.nav.new-version.busy svg { display: none; }
+.nav.new-version.busy .spin { display: block; }
 .projects { flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; min-height: 36px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 .projects:empty { display: none; }
 .projects::-webkit-scrollbar { width: 6px; }
@@ -60,12 +64,27 @@ html, body { background: var(--page); }
 .search input::placeholder { color: var(--mute); }
 .search input:focus { outline: none; box-shadow: 0 0 0 2px var(--orange); }
 
+/* ---------- writing one instead of saying it ---------- */
+/* One soft surface that grows with the text, like the card: no lines in it, one button. */
+.write { display: grid; gap: 8px; margin-top: 14px; margin-bottom: 4px; padding: 15px 10px 10px 18px; border-radius: 18px; background: var(--field); box-shadow: 0 0 0 1px var(--edge); cursor: text; transition: box-shadow 140ms ease; }
+.write:focus-within { box-shadow: 0 0 0 1px var(--edge-strong), 0 10px 26px -18px var(--shadow); }
+.write textarea { field-sizing: content; display: block; width: 100%; min-height: 46px; max-height: 232px; padding: 0 8px 0 0; border: 0; resize: none; background: transparent; color: var(--ink); caret-color: var(--orange); font: inherit; font-size: 15px; line-height: 23px; letter-spacing: -0.008em; user-select: text; transition: opacity 200ms ease; }
+.write textarea:focus { outline: none; }
+.write textarea::placeholder { color: var(--mute); }
+.write textarea::-webkit-scrollbar { width: 10px; }
+.write textarea::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+.write.sending textarea { opacity: 0.45; }
+.write-row { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.write-row .chip { flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; }
+.write-hint { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; color: var(--mute); text-align: right; text-wrap: pretty; }
+.write-hint.bad { color: var(--bad); text-align: left; }
+.moving { overflow: hidden; } /* on its way to another height */
+
 /* ---------- the prompts ---------- */
 .day { padding: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--soft); }
 .p { margin: 0 -14px; border-radius: 14px; transition: background-color 140ms ease, opacity 180ms ease; }
 .p:hover { background: var(--hover); }
 .p.open { background: var(--group); box-shadow: 0 0 0 1px var(--edge-strong), 0 10px 26px -18px var(--shadow); }
-.p.moving { overflow: hidden; }
 .p.fresh { animation: view-in 320ms var(--out) backwards; }
 .list.reading .p:not(.open) { opacity: 0.55; }
 .list.reading .p:not(.open):hover { opacity: 1; }

@@ -1,15 +1,18 @@
-// Devsword's own menu. It only shows what the main process tells it and asks the main process to do things; it
-// keeps no settings itself. A click on a line does it, and the main process closes the menu.
+// Devsword's own menus: the tray's, and the orb's (its lines are in orb-menu.js). They only show what the main process
+// tells them and ask the main process to do things; they keep no settings themselves. A click on a line does it, and the
+// main process closes the menu.
 const api = window.menu
 const $ = (id) => document.getElementById(id)
-const stage = $("stage"), menuEl = $("menu"), sub = $("sub"), focusItem = $("focus")
+const stage = $("stage"), menuEl = $("menu"), orbEl = $("orbMenu"), sub = $("sub"), focusItem = $("focus")
 const TICK = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const EDGE = 24 // room for the shadow around the menus: must match menu.css
 const SHOW_AFTER = 110, HIDE_AFTER = 260 // ms: the side menu waits a little, so passing over the line does not flash it
 
+const orbMenu = createOrbMenu(orbEl, api.act, TICK)
 let state = null
 let subTimer = 0
 
+// The tray's menu.
 function render(next) {
   state = next
   const focus = next.focus
@@ -84,13 +87,16 @@ function closeSub() {
 // there is time to move across to it at an angle.
 document.addEventListener("mouseover", (e) => {
   const item = e.target.closest?.(".item")
-  if (!item) return
+  if (!item) {
+    if (orbEl.contains(e.target) && orbEl.contains(document.activeElement)) document.activeElement.blur() // on the switch or a heading no line is lit
+    return
+  }
   item.focus()
   clearTimeout(subTimer)
   if (item === focusItem) subTimer = setTimeout(openSub, SHOW_AFTER)
   else if (menuEl.contains(item) && !sub.hidden) subTimer = setTimeout(closeSub, HIDE_AFTER)
 })
-for (const box of [menuEl, sub]) {
+for (const box of [menuEl, sub, orbEl]) {
   box.addEventListener("mouseleave", () => {
     if (document.activeElement?.closest?.(".item")) document.activeElement.blur()
     if (box === menuEl) clearTimeout(subTimer) // on the way to the side menu, or away: it stays until another line is touched
@@ -133,7 +139,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return
   e.preventDefault()
-  const lines = [...(inSub ? sub : menuEl).querySelectorAll("button")]
+  const lines = [...(inSub ? sub : orbEl.hidden ? menuEl : orbEl).querySelectorAll("button")]
   const at = lines.indexOf(document.activeElement)
   const next = e.key === "Home" ? 0 : e.key === "End" ? lines.length - 1 : e.key === "ArrowDown" ? (at + 1) % lines.length : (at <= 0 ? lines.length : at) - 1
   if (!inSub) closeSub()
@@ -145,12 +151,19 @@ api.onShow((next) => {
   stage.classList.toggle("flip", Boolean(next.flip))
   closeSub()
   setInteractive(false)
-  render(next)
+  const tray = next.kind === "tray", shown = tray ? menuEl : orbEl
+  menuEl.hidden = !tray
+  orbEl.hidden = tray
+  if (tray) render(next)
+  else {
+    orbMenu.show(next)
+    orbEl.style.transformOrigin = `${next.at}px ${next.below ? 0 : 100}%` // it comes out of the orb
+  }
   document.activeElement?.blur()
-  menuEl.classList.remove("enter")
-  void menuEl.offsetWidth
-  menuEl.classList.add("enter")
+  shown.classList.remove("enter")
+  void shown.offsetWidth
+  shown.classList.add("enter")
   // Tell the main process once this picture is really drawn, so the window never shows the previous one.
-  requestAnimationFrame(() => requestAnimationFrame(() => api.ready()))
+  requestAnimationFrame(() => requestAnimationFrame(() => api.ready(shown.offsetHeight)))
 })
-api.onState((next) => render(next))
+api.onState((next) => (orbEl.hidden ? render(next) : orbMenu.update(next)))

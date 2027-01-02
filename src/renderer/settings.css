@@ -58,7 +58,7 @@ button.set:focus-visible { outline-offset: -2px; }
 
 /* A key you paste. What is saved is never shown, only that it is there. */
 .saved { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--good); }
-.saved.none { color: var(--bad); }
+.saved.missing { color: var(--bad); }
 .field { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 13.5px; user-select: text; box-shadow: 0 0 0 1px var(--edge-strong); }
 .field::placeholder { color: var(--mute); }
 .field:focus { outline: none; box-shadow: 0 0 0 2px var(--orange); }

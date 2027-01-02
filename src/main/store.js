@@ -24,7 +24,7 @@ function open(file, start) {
     save() {
       try {
         fs.mkdirSync(path.dirname(file), { recursive: true })
-        fs.writeFileSync(file + ".tmp", JSON.stringify(data))
+        fs.writeFileSync(file + ".tmp", JSON.stringify(data.filter((one) => !one.loose)))
         fs.renameSync(file + ".tmp", file)
         return true
       } catch {
@@ -37,17 +37,26 @@ function open(file, start) {
 // ---------- your prompts ----------
 // Newest first: { id, at, said, text, project: { name, path } | null, error }. `text` is empty when the prompt
 // could not be written (no internet, for example): what you said is kept, so it can be written later.
+// typed: you wrote it in the window instead of saying it. loose: saving is off, so it is only there to read: one at a
+// time, never on the disk, and gone when the window closes.
 const MOST = 5000
 
 function createPrompts(file) {
   const store = open(file, [])
   const list = store.data
   let gone = null // the last one deleted, for "Undo"
+  const forget = () => {
+    const at = list.findIndex((entry) => entry.loose)
+    if (at !== -1) list.splice(at, 1)
+    if (gone?.entry.loose) gone = null
+  }
   return {
     all: () => list,
     get: (id) => list.find((entry) => entry.id === id) || null,
-    add({ said, text = "", project = null, error = "" }) {
-      const entry = { id: randomUUID(), at: Date.now(), said, text, project, ...(error ? { error } : {}) }
+    forget,
+    add({ said, text = "", project = null, error = "", typed = false, loose = false }) {
+      const entry = { id: randomUUID(), at: Date.now(), said, text, project, ...(error ? { error } : {}), ...(typed ? { typed } : {}), ...(loose ? { loose } : {}) }
+      if (loose) forget()
       list.unshift(entry)
       if (list.length > MOST) list.length = MOST
       store.save()

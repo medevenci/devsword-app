@@ -27,6 +27,8 @@
     <div class="projects" id="projects"></div>
     <button class="nav quiet-nav" type="button" data-go="add"><svg viewBox="0 0 16 16" height="16" aria-hidden="true"><path d="M8 3.4v9.2M3.4 8h9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="what">Add a project</span></button>
     <span class="grow"></span>
+    <!-- Only there when a newer version is. -->
+    <button class="nav new-version" id="newVersion" type="button" hidden><svg viewBox="0 0 16 16" height="16" aria-hidden="true"><path d="M8 3v8M4.6 7.8L8 11.2l3.4-3.4M3.4 13.4h9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="spin"></span><span class="what"></span></button>
     <button class="nav" type="button" data-go="settings"><svg viewBox="0 0 16 16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.4 5h6.2M12 5h1.6M2.4 11H4M7.4 11h6.2"/><circle cx="10.3" cy="5" r="1.7"/><circle cx="5.7" cy="11" r="1.7"/></svg><span class="what">Settings</span></button>
   </nav>
 
@@ -38,6 +40,10 @@
         <label class="search"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="search" type="text" placeholder="Search your prompts" aria-label="Search your prompts" autocomplete="off" spellcheck="false"></label>
       </div>
       <p class="tip" id="tip"></p>
+      <form class="write" id="write">
+        <textarea id="writeText" rows="2" placeholder="Write what you want, in your own words" aria-label="Write what you want" aria-describedby="writeHint" spellcheck="false"></textarea>
+        <div class="write-row"><span class="chip" id="writeFor" hidden></span><span class="write-hint" id="writeHint" aria-live="polite"></span><button class="btn main" id="writeBtn" disabled>Rewrite</button></div>
+      </form>
       <div class="list" id="list"></div>
       <div class="none" id="none" hidden><div class="mark" id="noneMark" aria-hidden="true"><div class="mark-glow"></div><div class="mark-shape"><div class="mark-fluid"></div><div class="mark-gloss"></div></div></div><b id="noneTitle"></b><span id="noneText"></span></div>
     </section>
@@ -54,7 +60,7 @@
 
     <section class="view" id="addView" hidden>
       <div class="head"><div class="heading"><h1>Add a project</h1></div></div>
-      <p class="tip">Choose its folder. Claude reads it once, so Dev'sword knows its names and files when you talk.</p>
+      <p class="tip">Choose its folder. Claude reads it once, so Dev'sword knows its names and files when you talk or write.</p>
       <div class="where">
         <button class="icon-btn" id="up" type="button" aria-label="Back to the folder above"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9.5 3.5L5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <span id="where"></span>
@@ -124,6 +130,10 @@
             <span class="about"><span class="name">Start with Windows</span></span>
             <i class="switch" aria-hidden="true"></i>
           </button>
+          <div class="set" id="updateRow">
+            <div class="about"><div class="name">Updates</div><p class="desc" id="updateDesc" aria-live="polite"></p></div>
+            <button class="btn" id="updateBtn" type="button"></button>
+          </div>
         </div>
       </section>
 
@@ -154,7 +164,9 @@
 <!-- window.js holds what the others share; settings.js comes last and starts the page. -->
 <script src="window.js"></script>
 <script src="prompts.js"></script>
+<script src="write.js"></script>
 <script src="words.js"></script>
+<script src="update.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

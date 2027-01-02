@@ -78,6 +78,7 @@ app.whenReady().then(async () => {
     checks.opens = await open()
     await shot("0-empty", 700)
     checks.saysThereIsNothing = await js(`!document.getElementById("none").hidden && document.getElementById("noneTitle").textContent === "No prompts yet"`)
+    checks.youCanWriteAtOnce = await js(`document.activeElement.id === "writeText" && document.getElementById("writeBtn").disabled`)
 
     // ---------- with prompts ----------
     for (const [hours, project, said, text] of [...MADE_UP].reverse()) the.prompts.add({ said, text, project }).at = Date.now() - hours * HOUR
@@ -184,6 +185,19 @@ app.whenReady().then(async () => {
     await click(`#theme [data-value="${other}"]`)
     checks.appearance = await until(async () => the.state().theme === other && (await js(`matchMedia("(prefers-color-scheme: dark)").matches`)) === (other === "dark"))
     await click(`#theme [data-value="${before.theme}"]`)
+    // A line that says "Missing" is as high as the others.
+    checks.missingFitsInItsLine = await js(`(() => { const saved = document.querySelector("#pass .saved"), was = saved.className; saved.className = "saved missing"; const high = $("pass").offsetHeight; saved.className = was; return high === $("key").offsetHeight })()`)
+    // A newer version. What GitHub would say is filled in here; a real update is tried in test/update.test.js.
+    const version = async (update) => js(`{ const was = state.update; state.update = { way: "git", version: "", now: "", looked: false, error: "", ...${JSON.stringify(update)} }; drawUpdate(); const seen = [newVersion.hidden ? "" : newVersion.textContent.trim(), $("updateRow").hidden, $("updateBtn").textContent, $("updateBtn").disabled, $("updateDesc").textContent]; state.update = was; seen }`)
+    checks.noNewVersion = JSON.stringify((await version({ looked: true }))) === '["",false,"Check now",false,"You have the newest version."]'
+    const there = await version({ version: "9.0.0" })
+    checks.newVersion = there[0] === "Update to 9.0.0" && there[2] === "Update"
+    await js(`$("updateRow").scrollIntoView({ block: "center" }); 0`)
+    await shot("12-update", 200)
+    const busy = await version({ version: "9.0.0", now: "updating" })
+    checks.saysItIsUpdating = busy[0] === "Updating…" && busy[3] && /comes back by itself/.test(busy[4])
+    checks.saysWhyItFailed = (await version({ version: "9.0.0", error: "It did not work." }))[4] === "It did not work."
+    await js(`drawUpdate(); 0`)
     // A new shortcut. The keys go to this window only, not to Windows.
     const record = async (key, modifiers) => {
       await click("#hotkeyBtn")
@@ -221,6 +235,64 @@ app.whenReady().then(async () => {
     await click("#clear")
     checks.clears = await until(() => the.prompts.all().length === 0)
 
+    // ---------- writing one instead of talking ----------
+    const onDisk = () => JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "prompts.json"), "utf8"))
+    const inBox = () => js(`document.getElementById("writeText").value`)
+    const hint = () => js(`document.getElementById("writeHint").textContent`)
+    const write = async (text) => {
+      await type("#writeText", text)
+      box.focus()
+      press("Enter")
+    }
+    const reopen = async () => {
+      box.close()
+      await until(() => !the.window())
+      await open()
+    }
+    // Saving is off here: you still get your prompt, but it is not written to the disk and is gone with the window.
+    await js(`go("all"); 0`)
+    await write("just once")
+    checks.showsWhatIsNotSaved = (await until(async () => (await lines())[0] === "Written again")) && onDisk().length === 0
+    await reopen()
+    checks.forgetsWhatIsNotSaved = (await lines()).length === 0 && the.prompts.all().length === 0
+    await js(`act("keep", true); 0`)
+    await until(() => the.state().keep === true)
+
+    the.remember({ said: "an older one", text: "An older one.", project: lighthouse })
+    await until(async () => (await lines()).length === 1)
+    await type("#writeText", "the menu is too slow\nmake it quicker\nand the button under it should be green")
+    await shot("14-typed", 200)
+    const count = asked.length
+    box.focus()
+    press("Enter", ["shift"])
+    await wait(100)
+    checks.shiftEnterDoesNotSend = asked.length === count && !(await js(`sending`))
+    press("Enter")
+    checks.saysItIsWritingIt = await until(() => js(`document.getElementById("writeBtn").textContent === "Writing…" && document.getElementById("writeBtn").disabled && document.getElementById("writeText").readOnly`), 300)
+    await shot("15-writing", 200)
+    checks.opensTheResult = await until(() => js(`document.querySelector(".p.open .goal")?.textContent === "Written again" && document.querySelectorAll(".p.open .point").length === 2`))
+    await shot("16-written", 500)
+    checks.sendsWhatIWrote = asked.length === count + 1 && asked[count].transcript === "the menu is too slow\nmake it quicker\nand the button under it should be green"
+    checks.savesIt = onDisk()[0].said.startsWith("the menu is too slow") && onDisk()[0].typed === true
+    checks.boxIsReadyAgain = (await inBox()) === "" && (await js(`document.activeElement.id === "writeText" && !document.getElementById("writeText").readOnly`))
+    checks.saysIWroteIt = await button("What I wrote", ".p.open")
+
+    await write("please fail this one")
+    checks.keepsMyTextWhenItFails = (await until(async () => /internet/.test(await hint()))) && (await inBox()) === "please fail this one" && the.prompts.all().length === 2
+    await shot("17-failed", 200)
+    await write("x".repeat(12001))
+    checks.refusesWhatIsTooLong = (await until(async () => /too long/.test(await hint()))) && (await inBox()).length === 12001 && asked.length === count + 2
+    await type("#writeText", "not finished yet")
+    await wait(600)
+    await reopen()
+    checks.keepsADraft = (await inBox()) === "not finished yet"
+
+    await js(`go("C:\\\\x\\\\lighthouse"); 0`)
+    await write("for this project")
+    checks.goesWithTheProjectYouAreOn = (await until(async () => (await lines())[0] === "Written again")) && the.prompts.all()[0].project?.name === "lighthouse" && (await lines()).length === 2
+    await js(`go("all"); 0`)
+    checks.draftIsGoneOnceWritten = (await inBox()) === "" && the.state().draft === ""
+
     // ---------- small and large; opened again where it was ----------
     for (let i = 0; i < 150; i++) the.prompts.add({ said: `prompt number ${i}`, text: `Prompt number ${i}.`, project: null })
     box.setBounds({ x: left, y: 100, width: 720, height: 460 })
@@ -228,7 +300,7 @@ app.whenReady().then(async () => {
     box.close()
     await until(() => !the.window())
     await open()
-    await shot("14-small", 500)
+    await shot("18-small", 500)
     checks.keepsItsSize = box.getSize().join() === "720,460"
     checks.nothingSticksOut = await js(`document.documentElement.scrollWidth <= innerWidth && document.getElementById("promptsView").scrollWidth <= document.getElementById("promptsView").clientWidth`)
     const drawn = (await lines()).length

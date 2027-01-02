@@ -1,6 +1,6 @@
 // Devsword main process: the tray icon, the global hotkey, the floating window, and every call that
 // needs the API key or the file system.
-const { app, BrowserWindow, Tray, globalShortcut, ipcMain, clipboard, screen, session, nativeImage, nativeTheme, Notification } = require("electron")
+const { app, BrowserWindow, Tray, globalShortcut, ipcMain, clipboard, screen, session, shell, nativeImage, nativeTheme } = require("electron")
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
@@ -11,8 +11,12 @@ const keys = require("./keys")
 const { loadConfig, saveConfig } = require("./config")
 const { createPrompts, createWords } = require("./store")
 const { createWindow: createAppWindow } = require("./window")
+const { keepPage } = require("./alive")
+const { createUpdater } = require("./update")
 
 const ROOT = path.join(__dirname, "..", "..")
+const VERSION = require(path.join(ROOT, "package.json")).version
+const APP_ID = "medevenci.devsword" // who this is to Windows: without it the taskbar says "Electron", with Electron's icon
 // The names Words starts with, the first time: { the right spelling, then how it gets misheard }.
 const FIRST_WORDS = [["Dev'sword", "dev's word", "dev sword"], ["Claude Code", "cloud code"], ["OpenRouter", "open router"], ["GitHub", "git hub"]]
 const TEST = Boolean(process.env.DEVSWORD_TEST) // set by the helpers in tools/: nothing lasting is changed on the PC
@@ -25,6 +29,7 @@ const DISC = 64 // the round disc the logo sits in while you talk
 const SIDE_GAP = 24 // px between the card and the side of the screen when it rests at the left or the right
 const NUDGE_KEYS = { enter: 0x0d, esc: 0x1b, click: 0x01 } // Enter, Escape and the left mouse button, as Windows names them
 const REPEAT_GAP = 1000 // ms: hotkey firings closer than this are the key being held down, not a new press
+const LONGEST = 12000 // letters of what you say or write for one prompt
 
 let config = loadConfig()
 let win = null
@@ -32,6 +37,9 @@ let tray = null
 let focus = null
 let appWin = null // Dev'sword's own window: your prompts, your words, Settings (see window.js)
 let prompts = null, words = null // what is remembered on this computer (see store.js)
+let updater = null // looks for a newer version (see update.js)
+let unsaved = null // your last prompt when saving is off: only kept here, for the orb's menu, until the next one
+let draft = "" // what you were writing in the window: still there when you close it and open it again
 let job = null // AbortController of the request in flight
 let lastFire = 0
 let hot = keys.parseHotkey(config.hotkey) // the shortcut's keys, as Windows names them
@@ -59,6 +67,7 @@ if (TEST) {
     hot = keys.parseHotkey(config.hotkey)
   }
 }
+app.setAppUserModelId(APP_ID)
 if (!app.requestSingleInstanceLock()) app.quit()
 
 // ---------- where it sits on the screen ----------
@@ -157,10 +166,21 @@ function glide(fromX, target) {
 
 // Whether the window may take the keyboard. Without it, a click or a drag on the orb leaves the app you are
 // typing in the active one, which is where the prompt is pasted.
-function setKeyboard(on) {
+// back: the app that gets the keyboard when the window has it and may not any more.
+function setKeyboard(on, back = 0n) {
+  if (win.isFocusable() === on) return
+  const had = win.isFocused()
+  const front = had ? back : keys.available ? keys.foreground().handle : 0n
+  // First let go of it. Once it may not have the keyboard, Electron no longer tells the page that it has lost it, and a card
+  // that believes you are in it never leaves by itself.
+  if (!on && had && !keys.toFront(back)) win.blur()
   win.setFocusable(on)
   win.setSkipTaskbar(true) // allowing the keyboard would also put the window in the taskbar
+  // With either change Electron brings the next window on the screen in front, whatever that is (a small video window, or
+  // the taskbar), even when this one did not have the keyboard. So say which one it is, and change it only when needed.
+  if (!on) keys.toFront(front)
 }
+const ownHandle = () => win.getNativeWindowHandle().readBigUInt64LE(0)
 
 // reason "hotkey" or "talk" (the menu's "Start talking"): you are dictating, so the window shows without taking
 // the keyboard. "open": it opens normally, as the card. With an orb that is always there the window is on
@@ -201,8 +221,7 @@ function showResting() {
 function rested() {
   claimEscape(false)
   watchNudges(false)
-  if (win.isFocused()) win.blur()
-  setKeyboard(false)
+  setKeyboard(false, menuFrom)
 }
 
 function setOrb(choice) {
@@ -231,6 +250,7 @@ function createWindow() {
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
+    focusable: false, // from the start: see setKeyboard for what changing it does
     skipTaskbar: true,
     hasShadow: false,
     alwaysOnTop: true,
@@ -243,7 +263,6 @@ function createWindow() {
   })
   win.setAlwaysOnTop(true, "screen-saver")
   win.setIgnoreMouseEvents(true, { forward: true }) // clicks pass through everywhere except the card
-  win.loadFile(path.join(ROOT, "src", "renderer", "index.html"))
   win.on("blur", () => win.webContents.send("blur"))
   win.on("close", (event) => {
     if (!app.isQuitting) {
@@ -252,7 +271,12 @@ function createWindow() {
       else hideWindow()
     }
   })
-  win.webContents.once("did-finish-load", () => orbAlways() && showResting())
+  win.webContents.on("did-finish-load", () => orbAlways() && showResting())
+  keepPage(win, path.join(ROOT, "src", "renderer", "index.html"), () => {
+    dragFrom = null
+    hideWindow()
+    win.setIgnoreMouseEvents(true, { forward: true }) // the new page starts out letting clicks through
+  })
   win.webContents.on("will-navigate", (event) => event.preventDefault())
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
 }
@@ -305,10 +329,16 @@ function claimEscape(on) {
   if (on === escapeClaimed) return
   escapeClaimed = on
   try {
-    if (on) globalShortcut.register("Escape", () => win && !win.isDestroyed() && win.webContents.send("cancel:key"))
+    if (on) globalShortcut.register("Escape", onEscape)
     else globalShortcut.unregister("Escape")
   } catch {}
   if (on) escapeTimer = setTimeout(() => claimEscape(false), 5 * 60000) // never keep Escape by accident
+}
+
+// With the orb's menu open, Escape only closes that.
+function onEscape() {
+  if (menuWin?.isVisible()) closeMenu()
+  else if (win && !win.isDestroyed()) win.webContents.send("cancel:key")
 }
 
 // While a finished result lingers on screen, Enter, Escape or a click anywhere tells the window, so the card
@@ -338,10 +368,10 @@ function registerHotkey(quiet = false) {
   try {
     ok = globalShortcut.register(config.hotkey, onHotkey)
   } catch {}
-  if (!ok && !quiet && !TEST && Notification.isSupported()) {
-    const notice = new Notification({ title: "Dev'sword", body: `Another app already uses ${config.hotkey}. Click here to choose a different shortcut.` })
-    notice.on("click", () => appWin?.open("settings"))
-    notice.show()
+  // Told by the tray icon, not with Electron's Notification: that one writes an "Electron" entry with this app's id in the
+  // Start menu, and the taskbar then takes its name and icon from there.
+  if (!ok && !quiet && !TEST) {
+    tray.displayBalloon({ title: "Dev'sword", content: `Another app already uses ${config.hotkey}. Click here to choose a different shortcut.`, icon: nativeImage.createFromPath(path.join(ROOT, "assets", "icon.ico")), iconType: "custom" })
   }
   return ok
 }
@@ -419,6 +449,11 @@ function loadPrefs() {
   try {
     prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), "utf8")) }
   } catch {}
+  if (prefs.draft) { // what you were writing when it closed for an update
+    draft = String(prefs.draft)
+    delete prefs.draft
+    savePrefs()
+  }
   if (TEST && process.env.DEVSWORD_THEME) prefs.theme = process.env.DEVSWORD_THEME // the picture helper asks for one
   if (TEST) prefs.orb = "talking" // the helpers start the same way whatever you chose
   if (!["system", "light", "dark"].includes(prefs.theme)) prefs.theme = "system"
@@ -458,19 +493,26 @@ function tellMenu() {
 }
 
 // ---------- Devsword's own menu ----------
-// It opens from the tray icon, or with a right-click on the orb, and is drawn by the app itself
-// (src/renderer/menu.html), in the app's look, not by Windows. It works like any app's menu: choosing something
-// closes it, and so do Escape and a click anywhere else. It has a window of its own, with room for the side menu.
+// Two menus share one window, drawn by the app itself (src/renderer/menu.html), in the app's look, not by Windows.
+// "tray": from the tray icon, about the app. The orb's own, with a right-click on it, is about what you are doing
+// there: "rest", "talk" or "think", as the page says with "orb:kind". Both work like any app's menu: choosing something
+// closes it, and so do Escape and a click anywhere else. The window has room for the tray menu's side menu.
 const MENU = 256, SUB = 224, PAD = 24 // widths, and the room for the shadow: must match src/renderer/menu.css
 const MENU_WIDTH = PAD + SUB - 4 + MENU + PAD
-const MENU_HEIGHT = 420 // tall enough for the side menu with five remembered projects
+const MENU_HEIGHT = 460 // tall enough for the orb's menu with four projects
 let menuWin = null
 let menuClosedAt = 0
+let menuKind = "tray" // which menu it shows
+let orbKind = "rest" // which one the orb would open now
+let menuFrom = 0n // the app you were in when the menu opened: it gets the keyboard back, and is where "Paste it again" goes
 
 function menuState() {
   const status = focus.get()
+  const last = lastPrompt()
   return {
+    kind: menuKind,
     hotkey: config.hotkey,
+    last: last && { quote: (last.text || last.said).slice(0, 120), written: Boolean(last.text) },
     focus: { on: Boolean(status.on), name: status.name, folder: status.folder, brief: status.brief, recents: (status.recents || []).slice(0, 5) },
   }
 }
@@ -494,7 +536,10 @@ function createMenuWindow() {
   })
   menuWin.setAlwaysOnTop(true, "screen-saver")
   menuWin.setIgnoreMouseEvents(true, { forward: true }) // clicks pass through everywhere except the menus
-  menuWin.loadFile(path.join(ROOT, "src", "renderer", "menu.html"))
+  keepPage(menuWin, path.join(ROOT, "src", "renderer", "menu.html"), () => {
+    closeMenu()
+    menuWin.setIgnoreMouseEvents(true, { forward: true })
+  })
   menuWin.on("blur", closeMenu) // a click anywhere else closes it, as with any menu
   menuWin.on("close", (event) => {
     if (!app.isQuitting) {
@@ -506,11 +551,18 @@ function createMenuWindow() {
   menuWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
 }
 
-function closeMenu() {
-  if (!menuWin || menuWin.isDestroyed() || !menuWin.isVisible()) return
+// back: give the keyboard back to the app you were in. (Not when that is where you just clicked: it has it then.)
+function closeMenu({ back = true } = {}) {
+  const open = () => menuWin && !menuWin.isDestroyed() && menuWin.isVisible()
+  if (!open()) return
+  if (back && menuFrom && menuWin.isFocused()) keys.toFront(menuFrom) // while Devsword still has the keyboard, or Windows refuses
+  if (!open()) return // losing the keyboard has closed it
   menuWin.hide()
   menuClosedAt = Date.now()
+  if (menuKind !== "tray") tellOrb("menu", false)
 }
+
+const tellOrb = (channel, value) => win && !win.isDestroyed() && win.webContents.send(channel, value)
 
 function trayAnchor() {
   const icon = tray.getBounds()
@@ -529,42 +581,55 @@ function orbAnchor() {
 
 // Where the menu goes: centred on what it opened from, above it (under it in the upper half of the screen), and
 // never off the screen. The side menu goes to the left, or to the right when there is no room on the left ("flip").
-function menuBounds(anchor = trayAnchor()) {
+// height: the menu's own, once it is drawn. On a low screen it may have to cover a bit of the orb.
+// at: where the middle of what it opened from is, in px from the menu's left edge.
+function menuBounds(anchor = trayAnchor(), height = 0) {
   const area = screen.getDisplayNearestPoint({ x: anchor.x, y: anchor.y }).workArea
   const below = anchor.y + anchor.height / 2 < area.y + area.height / 2
   const wanted = Math.round(anchor.x + anchor.width / 2 - MENU / 2)
   const menuLeft = Math.min(area.x + area.width - 8 - MENU, Math.max(area.x + 8, wanted))
   const flip = menuLeft - SUB < area.x + 8
   const x = flip ? menuLeft - PAD : menuLeft + MENU + PAD - MENU_WIDTH
+  const lowest = area.y + area.height - 8
   const y = below
-    ? Math.max(area.y + 8, anchor.y + anchor.height + 8) - PAD
-    : Math.min(area.y + area.height - 8, anchor.y - 8) + PAD - MENU_HEIGHT
-  return { x, y, width: MENU_WIDTH, height: MENU_HEIGHT, below, flip }
+    ? Math.max(area.y + 8, Math.min(lowest - height, anchor.y + anchor.height + 8)) - PAD
+    : Math.min(lowest, Math.max(area.y + 8 + height, anchor.y - 8)) + PAD - MENU_HEIGHT
+  return { x, y, width: MENU_WIDTH, height: MENU_HEIGHT, below, flip, at: Math.round(anchor.x + anchor.width / 2) - menuLeft }
 }
 
-function toggleMenu(anchor) {
+function toggleMenu(anchor, kind = "tray") {
   if (!menuWin || menuWin.isDestroyed()) return
   if (menuWin.isVisible()) return closeMenu()
-  if (Date.now() - menuClosedAt < 250) return // this same click just closed it (the click took the keyboard away first)
+  if (Date.now() - menuClosedAt < 250) { // this same click just closed it (the click took the keyboard away first)
+    if (kind === "tray") keys.toFront(menuFrom) // to the taskbar, where you have nothing to type
+    return
+  }
+  menuKind = kind
+  // The orb never takes the keyboard, so your app is still in front. The taskbar does.
+  menuFrom = !keys.available ? 0n : kind === "tray" ? keys.lastApp() : keys.foreground().handle
   const b = menuBounds(anchor)
-  menuWin.setBounds({ x: b.x, y: b.y, width: MENU_WIDTH, height: MENU_HEIGHT })
   // Let the page draw the current state first, then show the window, so it never shows last time's picture.
   let shown = false
-  const show = () => {
+  const show = (_event, height) => {
     if (shown || menuWin.isDestroyed()) return
     shown = true
     ipcMain.removeListener("menu:ready", show)
+    if (kind !== "tray" && kind !== orbKind) return // the orb has moved on meanwhile
+    const { x, y } = menuBounds(anchor, Number(height) || 0)
+    menuWin.setBounds({ x, y, width: MENU_WIDTH, height: MENU_HEIGHT })
     menuWin.show()
     menuWin.focus()
+    if (kind !== "tray") tellOrb("menu", true)
   }
   ipcMain.once("menu:ready", show)
   setTimeout(show, 200)
-  menuWin.webContents.send("menu:show", { ...menuState(), below: b.below, flip: b.flip })
+  menuWin.webContents.send("menu:show", { ...menuState(), below: b.below, flip: b.flip, at: b.at })
 }
 
 // One of the menu's lines was chosen.
 function menuAct(name, arg) {
-  closeMenu()
+  if (menuKind !== "tray" && orbAct(name, arg)) return
+  closeMenu({ back: !["open", "choose", "settings"].includes(name) }) // these open Dev'sword's window, which takes the keyboard
   if (name === "talk") {
     showWindow("talk")
     win.webContents.send("talk")
@@ -579,12 +644,72 @@ function menuAct(name, arg) {
   }
 }
 
+// One of the lines of the orb's own menu. What happens to the orb itself is done by its page ("do").
+// Returns whether it was one of them; "open" is the same in both menus.
+function orbAct(name, arg) {
+  const doIt = (what, extra) => tellOrb("do", { what, ...extra })
+  if (name === "switch" && (!arg || focus.get().folder)) {
+    tellWindow(focus.set(Boolean(arg))) // the menu stays open: you see the switch slide
+    return true
+  }
+  if (name === "pick" || name === "switch") {
+    // The folder list opens out of the orb. It needs only the mouse, so your app keeps the keyboard; a click elsewhere or
+    // Escape is noticed as with a finished prompt (watchNudges). Without that, it has to be an ordinary window.
+    closeMenu()
+    if (!keys.available) {
+      setKeyboard(true)
+      win.show()
+      win.focus()
+    }
+    doIt("pick")
+    return true
+  }
+  if (!["project", "paste", "again", "hide", "restart", "cancel"].includes(name)) return false
+  closeMenu()
+  if (name === "project") {
+    tellWindow(focus.choose(String(arg)))
+    doIt("focused")
+  } else if (name === "paste") pasteAgain()
+  else if (name === "again") lastPrompt() && doIt("again", { said: lastPrompt().said })
+  else doIt(name)
+  return true
+}
+
+// Your last prompt: the newest saved one, or the one that is only kept here because saving is off.
+const lastPrompt = () => unsaved || prompts.all()[0] || null
+
+async function pasteAgain() {
+  const text = lastPrompt()?.text
+  if (text) tellOrb("do", { what: "pasted", ok: await deliver(text, { to: menuFrom }) })
+}
+
+// Put a prompt on the clipboard and press paste for whichever app has the typing cursor, like the Whisper-style apps.
+// to: only into this window (the one you were in before the menu); without it, the one in front.
+// may: asked at the last moment whether to paste at all. Returns whether it was pasted.
+async function deliver(text, { to = null, may = () => true } = {}) {
+  closeMenu() // or it would be pasted into the menu
+  if (TEST) return Boolean(may() && global.__devswordPaste?.(text, to)) // the helpers in tools/ leave your clipboard and your apps alone
+  // The clipboard answers later in this Electron: wait, then look whether the prompt is really on it.
+  let onClipboard = false
+  try {
+    await clipboard.writeText(text)
+    await new Promise((r) => setTimeout(r, 60)) // the clipboard needs a moment (Handy waits the same)
+    onClipboard = (await clipboard.readText()) === text
+  } catch {}
+  // Never unless the prompt is what the clipboard holds (pasting would otherwise drop something old into your app). The
+  // prompt stays on the clipboard afterwards, so Ctrl+V still works if it landed in the wrong place.
+  if (!onClipboard || !may()) return false
+  for (let i = 0; to && i < 15 && keys.foreground().handle !== to; i++) await new Promise((r) => setTimeout(r, 20)) // it is still coming back in front
+  return (await keys.paste({ own: ownHandle(), only: to })).startsWith("pasted")
+}
+
 // ---------- Dev'sword's own window ----------
 // What it shows, and what it may change (see window.js). The two keys are never sent to it.
 function appState() {
   const status = focus.get()
   return {
-    version: require(path.join(ROOT, "package.json")).version,
+    version: VERSION,
+    update: updater.get(),
     hotkey: config.hotkey,
     orb: prefs.orb,
     autoPaste: autoPasteOn(),
@@ -596,6 +721,7 @@ function appState() {
     focus: { on: status.on, folder: status.folder, brief: status.brief, briefError: status.briefError },
     projects: projects(status),
     words: words.all(),
+    draft,
   }
 }
 
@@ -630,17 +756,27 @@ async function appAct(name, value) {
   else if (name === "project") tellWindow(focus.choose(String(value)))
   else if (name === "focus") tellWindow(value?.on ? focus.choose(String(value.path)) : focus.set(false))
   // prompts
-  else if (name === "copy") {
-    if (!TEST) await Promise.resolve(clipboard.writeText(String(value))).catch(() => {})
-  } else if (name === "prompt:remove") promptsChanged(prompts.remove(value))
+  else if (name === "prompt:write") return writeTyped(value || {})
+  else if (name === "draft") draft = String(value)
+  else if (name === "closed") prompts.forget()
+  else if (name === "copy") await copy(String(value))
+  else if (name === "prompt:remove") promptsChanged(prompts.remove(value))
   else if (name === "prompt:undo") promptsChanged(prompts.undo())
-  else if (name === "prompts:clear") promptsChanged(prompts.clear())
+  else if (name === "prompts:clear") {
+    unsaved = null
+    promptsChanged(prompts.clear())
+  }
   else if (name === "prompt:again") return { error: await writeAgain(String(value)) }
   // words
   else if (name === "word:add") return { word: words.add(value?.right, value?.heard)?.id }
   else if (name === "word:change") words.change(value?.id, value?.right, value?.heard)
   else if (name === "word:remove") words.remove(value)
   else if (name === "word:fix") fixWord(value || {})
+  // a newer version
+  else if (name === "update:look") await updater.look(true)
+  else if (name === "update") await updater.update()
+  else if (name === "update:told") updater.told()
+  else if (name === "update:page" && !TEST) shell.openExternal(updater.page())
   return {}
 }
 
@@ -649,13 +785,20 @@ const promptsChanged = () => {
   appWin?.tell() // the projects on the left come from the prompts too
 }
 
-// Remember a prompt, or what you said when it could not be written.
+// The helpers in tools/ leave your clipboard alone.
+const copy = (text) => (TEST ? null : Promise.resolve(clipboard.writeText(text)).catch(() => {}))
+
+// Remember a prompt, or what you said when it could not be written. With saving off, one you typed is still shown.
 function remember(entry) {
-  if (prefs.keep === false) return
+  const loose = prefs.keep === false
+  unsaved = loose ? { text: "", ...entry } : null
+  if (loose && !entry.typed) return null
   const last = prompts.all()[0]
-  if (last?.error && last.said === entry.said) prompts.change(last.id, { text: "", error: "", ...entry }) // tried again on the card
-  else prompts.add(entry)
+  const kept = last?.error && last.said === entry.said
+    ? prompts.change(last.id, { text: "", error: "", ...entry }) // tried again on the card
+    : prompts.add({ ...entry, loose })
   promptsChanged()
+  return kept
 }
 
 // The project in focus, as it is kept with a prompt.
@@ -664,15 +807,39 @@ const focusedProject = () => {
   return status.on ? { name: status.name, path: status.folder } : null
 }
 
-// Write a saved prompt again from what you said: with the words you have added since, and with the project's names
-// when that project is in focus now. Returns what went wrong, or "".
+// The prompt for what you said or wrote, with the project's names when that project is in focus now.
+async function rewritten(said, project) {
+  const brief = project && project.path === focusedProject()?.path ? await focus.brief() : null
+  return openrouter.rewrite({ apiKey: config.apiKey, model: config.rewriteModel, transcript: said, brief, words: words.all() })
+}
+
+// You wrote it in the window instead of saying it. The prompt is copied but not pasted: the window itself is in front.
+// page: the project whose page you are on. On "All prompts" it is the project in focus, as when you talk.
+// Returns { id } of the prompt, or { error }; then what you wrote is still in the box.
+async function writeTyped({ text, page }) {
+  const said = String(text || "").trim()
+  if (!said) return {}
+  draft = said
+  if (said.length > LONGEST) return { error: `That is too long for one prompt: ${said.length.toLocaleString("en")} letters. The most is ${LONGEST.toLocaleString("en")}.` }
+  if (!config.apiKey) return { error: "No OpenRouter key yet. Add it in Settings." }
+  const project = projects(focus.get()).find((one) => one.path === page) || focusedProject()
+  try {
+    const prompt = await rewritten(said, project)
+    draft = ""
+    await copy(prompt)
+    return { id: remember({ said, text: prompt, project, typed: true }).id }
+  } catch (error) {
+    return { error: describe(error) }
+  }
+}
+
+// Write a saved prompt again from what you said: also with the words you have added since. Returns what went wrong, or "".
 async function writeAgain(id) {
   const entry = prompts.get(id)
   if (!entry) return "This prompt is not there any more."
   if (!config.apiKey) return "No OpenRouter key yet. Add it in Settings."
   try {
-    const brief = entry.project && entry.project.path === focusedProject()?.path ? await focus.brief() : null
-    const text = await openrouter.rewrite({ apiKey: config.apiKey, model: config.rewriteModel, transcript: entry.said, brief, words: words.all() })
+    const text = await rewritten(entry.said, entry.project)
     prompts.change(id, { text, error: "" })
     promptsChanged()
     return ""
@@ -733,6 +900,7 @@ function createTray() {
   // window is one of the menu's choices. No Windows menu is attached.
   tray.on("click", () => toggleMenu())
   tray.on("right-click", () => toggleMenu())
+  tray.on("balloon-click", () => appWin?.open("settings")) // its only message: the shortcut is taken (see registerHotkey)
 }
 
 function wireIpc() {
@@ -754,13 +922,16 @@ function wireIpc() {
     }
   })
 
-  ipcMain.handle("rewrite", async (event, transcript) => {
+  // again: "Write it again" in the orb's menu. Your last prompt is written anew from what you said then, for the project in
+  // focus now. It takes the old one's place, and is copied but not pasted: the old one is in your app already.
+  ipcMain.handle("rewrite", async (event, transcript, again) => {
     if (!fromWindow(event)) return { error: "Not allowed." }
     if (!config.apiKey) return { error: "No OpenRouter key yet. Add it in Settings." }
     job?.abort()
     const mine = (job = new AbortController())
-    const said = String(transcript).slice(0, 12000)
+    const said = String(transcript).slice(0, LONGEST)
     const project = focusedProject()
+    const old = again ? lastPrompt() : null
     try {
       const brief = await focus.brief()
       if (mine.signal.aborted) return { error: "Cancelled.", cancelled: true }
@@ -773,37 +944,31 @@ function wireIpc() {
         signal: mine.signal,
         onText: (piece) => win.webContents.send("rewrite:chunk", piece),
       })
-      remember({ said, text, project })
-      let pasted = false
-      if (!TEST) {
-        // The helpers in tools/ leave your clipboard and your apps alone; only the real app does this.
-        // The clipboard answers later in this Electron: wait, then look whether the prompt is really on it.
-        let onClipboard = false
-        try {
-          await clipboard.writeText(text)
-          await new Promise((r) => setTimeout(r, 60)) // the clipboard needs a moment (Handy waits the same)
-          onClipboard = (await clipboard.readText()) === text
-        } catch {}
-        // Like the Whisper-style apps: the text is on the clipboard, now press paste for whichever app has
-        // the typing cursor. Not when Devsword's own window is the active one, and never unless the prompt
-        // is what the clipboard holds (pasting would otherwise drop something old into your app). The
-        // prompt stays on the clipboard afterwards, so Ctrl+V still works if it landed in the wrong place.
-        if (onClipboard && autoPasteOn() && tracking() && !win.isFocused() && !mine.signal.aborted) {
-          pasted = (await keys.paste({ own: win.getNativeWindowHandle().readBigUInt64LE(0) })).startsWith("pasted")
-        }
+      if (!old) remember({ said, text, project })
+      else {
+        if (old === unsaved) Object.assign(old, { text, project })
+        else prompts.change(old.id, { text, project, error: "" })
+        promptsChanged()
       }
-      return { text, usedBrief: Boolean(brief), pasted }
+      // Not when one of Devsword's own windows is the active one.
+      const may = () => !old && autoPasteOn() && tracking() && !win.isFocused() && !appWin.window()?.isFocused() && !mine.signal.aborted
+      return { text, usedBrief: Boolean(brief), pasted: await deliver(text, { may }) }
     } catch (error) {
-      if (error.name !== "AbortError") remember({ said, project, error: describe(error) }) // your words are not lost
+      if (error.name !== "AbortError" && !old) remember({ said, project, error: describe(error) }) // your words are not lost
       return { error: describe(error), cancelled: error.name === "AbortError" }
     }
   })
 
   ipcMain.on("cancel", () => job?.abort())
-  ipcMain.on("copy", (event, text) => fromWindow(event) && !TEST && Promise.resolve(clipboard.writeText(String(text))).catch(() => {}))
+  ipcMain.on("copy", (event, text) => fromWindow(event) && copy(String(text)))
   ipcMain.on("hide", (event) => fromWindow(event) && hideWindow())
   ipcMain.on("rested", (event) => fromWindow(event) && rested())
-  ipcMain.on("orb:menu", (event) => fromWindow(event) && toggleMenu(orbAnchor()))
+  ipcMain.on("orb:menu", (event) => fromWindow(event) && toggleMenu(orbAnchor(), orbKind))
+  ipcMain.on("orb:kind", (event, kind) => {
+    if (!fromWindow(event) || !["rest", "talk", "think"].includes(kind) || kind === orbKind) return
+    orbKind = kind
+    if (menuKind !== "tray") closeMenu() // its lines are about what the orb was doing before
+  })
   ipcMain.on("busy", (event, yes) => {
     if (!fromWindow(event)) return
     if (yes) closeMenu() // a click on the orb does not take the keyboard, so it does not close the menu by itself
@@ -813,6 +978,7 @@ function wireIpc() {
   // Dragging: the page reports how far the mouse has moved since it took hold; the window follows.
   ipcMain.on("drag:start", (event) => {
     if (!fromWindow(event)) return
+    closeMenu()
     clearInterval(gliding)
     dragFrom = win.getBounds()
   })
@@ -866,8 +1032,20 @@ app.whenReady().then(() => {
   })
   prompts = createPrompts(path.join(app.getPath("userData"), "prompts.json"))
   words = createWords(path.join(app.getPath("userData"), "words.json"), FIRST_WORDS)
+  updater = createUpdater({
+    root: ROOT,
+    version: VERSION,
+    changed: () => appWin?.tell(),
+    quit: () => {
+      prefs.draft = draft
+      savePrefs()
+      app.isQuitting = true
+      app.quit()
+    },
+  })
   appWin = createAppWindow({
     root: ROOT,
+    appId: APP_ID,
     state: appState,
     prompts: () => prompts.all(),
     act: appAct,
@@ -897,9 +1075,10 @@ app.whenReady().then(() => {
   // in "second-instance" below.) Starting with Windows stays quiet. Without a key nothing works yet: the window opens
   // on Settings, where it goes.
   if (!config.apiKey) appWin.open("settings")
-  else if (process.argv.includes("--show")) appWin.open()
-  if (TEST) global.__devswordMenu = { window: () => menuWin, state: menuState, bounds: menuBounds, open: toggleMenu, act: menuAct } // these three are for the helpers in tools/
-  if (TEST) global.__devswordApp = { open: (page) => appWin.open(page), window: () => appWin.window(), state: appState, prompts, words, remember }
+  else if (process.argv.includes("--show")) appWin.open(process.argv.includes("--not-updated") ? "settings" : "") // (there it says why)
+  if (!TEST) updater.start() // the helpers in tools/ send nothing
+  if (TEST) global.__devswordMenu = { window: () => menuWin, state: menuState, bounds: menuBounds, open: toggleMenu, close: closeMenu, escape: onEscape, act: menuAct } // these three are for the helpers in tools/
+  if (TEST) global.__devswordApp = { open: (page) => appWin.open(page), window: () => appWin.window(), state: appState, act: appAct, prompts, words, remember, updater }
   if (TEST) global.__devswordPlace = { boundsFor, placeWindow, get: () => ({ place: prefs.place, placed }), reset: () => (prefs.place = { side: "center", y: null }), setOrb }
 })
 

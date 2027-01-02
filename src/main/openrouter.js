@@ -218,7 +218,8 @@ function onlyPrompt(answer) {
 // terms: only for tests, to leave out the developer's words ([]) or give them; else they are looked up and picked here.
 async function rewrite({ apiKey, model, transcript, brief, words, terms, onText = () => {}, signal }) {
   terms ??= await pickTerms({ apiKey, model, transcript, signal })
-  const response = await chat({ apiKey, model, messages: buildMessages(transcript, brief, words, terms), stream: true, temperature: 0.3, max_tokens: 1200, signal })
+  const room = Math.max(1200, Math.ceil(transcript.length / 2)) // a dictation never needs more than 1200; a long text you typed can
+  const response = await chat({ apiKey, model, messages: buildMessages(transcript, brief, words, terms), stream: true, temperature: 0.3, max_tokens: room, signal })
   if (!response.ok) throw await fail(response)
 
   let full = ""

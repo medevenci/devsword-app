@@ -1,6 +1,6 @@
 /*
- * Devsword's own menu. It is drawn by the app, in the app's colours and font (the variables in app.css, so dark
- * mode comes along by itself), and it is laid out like the menu of any desktop app: short lines, the shortcut
+ * Devsword's own menus: the tray's, and the orb's (at the end). They are drawn by the app, in the app's colours and font (the variables in app.css, so dark
+ * mode comes along by itself), and they are laid out like the menu of any desktop app: short lines, the shortcut
  * on the right, thin lines between the groups, and a side menu.
  *
  * The window is much larger than the menu: it has room for the side menu and the shadows. The menu sits in the
@@ -45,3 +45,16 @@
 
 /* In the side menu every line keeps a place for the tick. */
 .sub .item > .mark-col { flex: none; display: grid; place-items: center; width: 14px; margin-left: -3px; color: var(--orange); }
+
+/* ---------- the orb's own menu (orb-menu.js) ---------- */
+/* A quiet heading over its lines. The one of the projects carries the Focus switch of the card, a little smaller. */
+.orb-menu .mark-col { flex: none; display: grid; place-items: center; width: 14px; margin-left: -2px; color: var(--orange); }
+.orb-menu .cap { display: flex; align-items: baseline; gap: 10px; padding: 7px 10px 5px; font-size: 12px; font-weight: 500; color: var(--mute); }
+.orb-menu .cap span { flex: none; }
+.orb-menu .cap .quote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: 420; }
+.orb-menu .cap.with-switch { align-items: center; justify-content: space-between; padding: 6px 10px 5px; }
+.orb-menu .focus-toggle { --ft-w: 88px; --ft-h: 28px; --ft-knob-w: 53px; }
+.orb-menu .ft-label { font-size: 12px; }
+/* Focus off: the tick goes, and comes back with the switch. */
+.orb-menu .mark-col svg { transition: opacity 180ms ease, scale 220ms var(--out); }
+.orb-menu.unfocused .mark-col svg { opacity: 0; scale: 0.6; }

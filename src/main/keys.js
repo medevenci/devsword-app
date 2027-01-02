@@ -1,14 +1,16 @@
-// Two things Electron cannot do by itself on Windows, done by asking Windows directly (user32.dll):
+// Things Electron cannot do by itself on Windows, done by asking Windows directly (user32.dll):
 //   1. know whether the shortcut's keys are still held down, so "let go" can end the recording even
 //      though Devsword's window never takes the keyboard away from the app you are typing in;
-//   2. press Ctrl+V for you, so the finished prompt lands where your typing cursor is.
+//   2. press Ctrl+V for you, so the finished prompt lands where your typing cursor is, and bring the app you were in
+//      back in front when one of Devsword's menus has had the keyboard.
 // This is how the Whisper-style apps do it: the text goes on the clipboard and one paste keystroke is
 // sent to whichever window is in front (Wispr Flow's help pages; Handy's clipboard.rs; OpenWhispr's
 // windows-fast-paste.c, from which the terminal list and the "let go of held modifiers first" rule come).
 // Nothing here listens to your typing: it only asks, while you are dictating or a finished result is still
 // on screen, "is this key down?".
 let user32 = null
-let GetAsyncKeyState, keybd_event, MapVirtualKeyW, GetForegroundWindow, GetClassNameA
+let GetAsyncKeyState, keybd_event, MapVirtualKeyW, GetForegroundWindow, SetForegroundWindow, GetClassNameA
+let GetTopWindow, GetWindow, IsWindowVisible, IsIconic, GetWindowLongPtrW, DwmGetWindowAttribute
 try {
   const koffi = require("koffi")
   user32 = koffi.load("user32.dll")
@@ -16,7 +18,14 @@ try {
   keybd_event = user32.func("void __stdcall keybd_event(uint8_t bVk, uint8_t bScan, uint32_t dwFlags, uintptr_t dwExtraInfo)")
   MapVirtualKeyW = user32.func("unsigned int __stdcall MapVirtualKeyW(unsigned int uCode, unsigned int uMapType)")
   GetForegroundWindow = user32.func("uintptr_t __stdcall GetForegroundWindow()")
+  SetForegroundWindow = user32.func("int __stdcall SetForegroundWindow(uintptr_t hWnd)")
   GetClassNameA = user32.func("int __stdcall GetClassNameA(uintptr_t hWnd, _Out_ uint8_t *lpClassName, int nMaxCount)")
+  GetTopWindow = user32.func("uintptr_t __stdcall GetTopWindow(uintptr_t hWnd)")
+  GetWindow = user32.func("uintptr_t __stdcall GetWindow(uintptr_t hWnd, unsigned int uCmd)")
+  IsWindowVisible = user32.func("int __stdcall IsWindowVisible(uintptr_t hWnd)")
+  IsIconic = user32.func("int __stdcall IsIconic(uintptr_t hWnd)")
+  GetWindowLongPtrW = user32.func("intptr_t __stdcall GetWindowLongPtrW(uintptr_t hWnd, int nIndex)")
+  DwmGetWindowAttribute = koffi.load("dwmapi.dll").func("int __stdcall DwmGetWindowAttribute(uintptr_t hwnd, uint32_t dwAttribute, _Out_ uint32_t *pvAttribute, uint32_t cbAttribute)")
 } catch {
   user32 = null
 }
@@ -78,6 +87,25 @@ function foreground() {
   return { handle: BigInt(handle), className: buffer.toString("latin1", 0, Math.max(0, length)) }
 }
 
+// The app you were in before you went to the taskbar. A click there puts the taskbar itself in front, so ask for the
+// window under it: Windows keeps them in the order you used them. Left out is what you cannot be typing in: hidden and
+// minimised windows, those of Windows itself, and the ones that always float on top (the taskbar, the orb, a small video).
+const TOPMOST = 0x8, TOOL = 0x80, NO_ACTIVATE = 0x08000000
+function lastApp() {
+  if (!user32) return 0n
+  for (let handle = GetTopWindow(0), i = 0; handle && i < 2000; handle = GetWindow(handle, 2), i++) {
+    if (!IsWindowVisible(handle) || IsIconic(handle)) continue
+    if (Number(GetWindowLongPtrW(handle, -20)) & (TOPMOST | TOOL | NO_ACTIVATE)) continue
+    const cloaked = [0] // on another desktop, or an app that Windows keeps asleep
+    if (DwmGetWindowAttribute(handle, 14, cloaked, 4) === 0 && cloaked[0]) continue
+    return BigInt(handle)
+  }
+  return 0n
+}
+
+// Bring a window back in front. Windows allows it only while one of Devsword's own windows has the keyboard.
+const toFront = (handle) => Boolean(user32 && handle && SetForegroundWindow(handle))
+
 // Press the paste keys for the window in front. `own` is Devsword's own window handle: never paste into it.
 // `only`, when given, is the one window the paste may go to (used by the test helper).
 // Returns what happened, as a short word.
@@ -110,5 +138,7 @@ module.exports = {
   anyDown: (vks) => vks.some(isDown),
   down: (vk) => Boolean(user32) && isDown(vk), // one key or mouse button, asked about right now
   foreground,
+  lastApp,
+  toFront,
   paste,
 }

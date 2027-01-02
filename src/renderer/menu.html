@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="menu.css">
 </head>
 <body>
-<!-- Devsword's own menu: opens from the tray icon, or with a right-click on the orb. Drawn by the app, not by
-     Windows. It works like the menu of any app: a short list, one side menu, and a click does it and closes it. -->
+<!-- Devsword's own menus: one from the tray icon, one with a right-click on the orb. Drawn by the app, not by
+     Windows. They work like the menu of any app: a short list, and a click does it and closes it. -->
 <div class="menu-stage" id="stage">
   <div class="menu" id="menu" role="menu" aria-label="Dev'sword">
     <button class="item" id="talk" type="button" role="menuitem"><span class="what">Start talking</span><span class="aside" id="hotkey"></span></button>
@@ -28,7 +28,11 @@
   </div>
   <!-- The projects: filled in by menu.js, opens beside "Focus". -->
   <div class="menu sub" id="sub" role="menu" aria-label="Focus" hidden></div>
+  <!-- The orb's: filled in by orb-menu.js. -->
+  <div class="menu orb-menu" id="orbMenu" role="menu" aria-label="The orb" hidden></div>
 </div>
+<script src="toggle.js"></script>
+<script src="orb-menu.js"></script>
 <script src="menu.js"></script>
 </body>
 </html>

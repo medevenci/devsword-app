@@ -23,6 +23,8 @@ Dev'sword is on your Desktop now. Open it and paste your [OpenRouter](https://op
 
 Or let your coding agent do it: *"Install https://github.com/medevenci/devsword-app and put its shortcut on my Desktop."*
 
+**New versions:** Dev'sword tells you in its window when there is one. Press **Update**, and it installs it and starts again. Version 0.1.0 does not have that button yet: run `git pull` and `npm install` in its folder once.
+
 ## What it does
 
 ![Finds the right word, spells your names right, knows your project, pastes where you type, understands English and French, keeps every prompt](docs/features.webp)
@@ -35,21 +37,29 @@ It knows 2,656 words for games, animation, interfaces, design and code, and uses
 
 ![Lists of professional words by subject: games, animation, interface, design and code](docs/words.webp)
 
-### The orb and the bar
+### The orb
 
-![Holding the shortcut, talking, and the finished prompt appearing](docs/demo.gif)
+![Holding the shortcut, talking, and the finished prompt appearing](docs/demo.webp)
 
-![The orb: resting, listening and writing](docs/orb.webp)
+![The orb: resting, under your mouse, listening and writing](docs/orb.webp)
+
+### Focus
+
+With Focus on a project, Dev'sword knows its files and names. You switch with a right-click on the orb.
+
+![The menu of the orb: the Focus switch, your projects and your last prompt; and, while you talk, your projects, Start over and Cancel](docs/menus.webp)
+
+### The bar
 
 ![The bar: ready, listening, and with a finished prompt](docs/bar.webp)
 
 ### Your prompts
 
-Every prompt is kept in the window, by day and by project.
+Every prompt is kept in the window, by day and by project. When you can't talk, write there what you want: it becomes a prompt in the same way.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img alt="The Dev'sword window with past prompts, by day and by project" src="docs/window-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.webp">
+  <img alt="The Dev'sword window: a box to write in, and past prompts by day and by project" src="docs/window-light.webp">
 </picture>
 
 ## Use
@@ -60,9 +70,9 @@ Every prompt is kept in the window, by day and by project.
 
 Dev'sword lives in the tray, at the bottom right of the taskbar. Turn on **Start with Windows** in Settings to have it always there.
 
-You can change the shortcut, switch off the pasting, and choose light or dark in Settings.
+Set the orb to **Always** in Settings and it stays on your screen: click it to talk, right-click it for its menu, drag it where you like. You can also change the shortcut, switch off the pasting, and choose light or dark there.
 
-For *Focus* you also need [Claude Code](https://code.claude.com). Choose a project's folder under **Add a project**. If Dev'sword says that Claude Code is not signed in, run `claude setup-token` in a terminal and paste the pass it prints in Settings.
+For *Focus* you also need [Claude Code](https://code.claude.com). Choose a project's folder in the orb's menu, or under **Add a project** in the window. If Dev'sword says that Claude Code is not signed in, run `claude setup-token` in a terminal and paste the pass it prints in Settings.
 
 ## Where your words go
 
@@ -72,6 +82,7 @@ For *Focus* you also need [Claude Code](https://code.claude.com). Choose a proje
 | The text of what you said, your Words list and, with *Focus* on, a short description of the project | to OpenRouter, which passes them to a company that runs DeepSeek V4.1 Flash. Only companies that say they keep nothing are used |
 | With *Focus* on: the project's files | Claude Code reads them on your computer, with your own Claude account |
 | Your past prompts, Words and settings | only on your computer, in `%APPDATA%\devsword` |
+| Once a day, the question whether there is a newer version | to GitHub, without anything about you or your prompts |
 | Your keys | only on your computer, in `config.json` in this folder, as plain text. Never share that file |
 
 It records only while you hold the shortcut, or from one tap or click to the next.

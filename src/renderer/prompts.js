@@ -4,6 +4,7 @@ let prompts = []
 let opened = null // the id of the open one
 let showSaid = false // it shows what you said instead of the prompt
 let writing = null // the id of the one being written again
+let sending = false // the one you typed is being written (write.js)
 let limit = 60 // how many are drawn; more come when you scroll down
 
 const focusSwitch = focusToggle($("focus"), (on) => act("focus", { path: where, on }))
@@ -22,19 +23,19 @@ function drawHead() {
   if (!project) {
     $("projectTile").textContent = ""
     tip.textContent = ""
-    tip.append("Hold ", ...state.hotkey.split("+").map((key) => make("span", { class: "key", text: key === "Super" ? "Win" : key })), state.keep ? " anywhere and talk. Every prompt lands here too." : " anywhere and talk. New prompts are not being saved (see Settings).")
+    tip.append("Write it here, or hold ", ...state.hotkey.split("+").map((key) => make("span", { class: "key", text: key === "Super" ? "Win" : key })), state.keep ? " anywhere and talk." : " anywhere and talk. New prompts are not being saved (see Settings).")
     return
   }
   $("projectTile").replaceChildren(tile(project.name))
   const on = state.focus.on && state.focus.folder === project.path
   focusSwitch.set(on, !document.body.classList.contains("still"))
   tip.textContent = !on
-    ? "Turn Focus on, and Dev'sword uses this project's names and files when you talk."
+    ? "Turn Focus on, and Dev'sword uses this project's names and files when you talk or write."
     : state.focus.brief === "loading"
       ? "Claude is reading this project. About 20 seconds, once."
       : state.focus.brief === "failed"
         ? state.focus.briefError
-        : "Dev'sword knows this project's names and files when you talk."
+        : "Dev'sword knows this project's names and files when you talk or write."
   tip.classList.toggle("bad", on && state.focus.brief === "failed")
 }
 
@@ -44,9 +45,11 @@ function openPrompts() {
   $("search").value = ""
   document.body.classList.add("still") // another project: its switch is simply there, it does not slide
   drawHead()
+  drawWrite()
   void document.body.offsetWidth
   document.body.classList.remove("still")
   drawList()
+  writeText.focus({ preventScroll: true })
 }
 
 // ---------- the list ----------
@@ -93,7 +96,7 @@ function drawList() {
   if (items.length) return
   const searching = $("search").value.trim()
   $("noneTitle").textContent = searching ? "Nothing found" : "No prompts yet"
-  $("noneText").textContent = searching ? "Try another word. It also looks in what you said." : where === "all" ? "Hold the shortcut and say what you want. Your prompts will show up here." : "Turn Focus on for this project and talk. Its prompts will show up here."
+  $("noneText").textContent = searching ? "Try another word. It also looks in what you said." : where === "all" ? "Write what you want above, or hold the shortcut and say it." : "Write what you want above, or turn Focus on for this project and talk."
 }
 
 // A prompt that could not be written shows what you said, and offers to write it now.
@@ -147,7 +150,7 @@ function drawActions(entry) {
   const box = make("div", { class: "acts" })
   if (entry.text) {
     const seg = make("div", { class: "seg", role: "radiogroup", "aria-label": "Show" }, make("i", { class: "thumb" }))
-    for (const [value, text] of [[false, "Prompt"], [true, "What I said"]]) {
+    for (const [value, text] of [[false, "Prompt"], [true, entry.typed ? "What I wrote" : "What I said"]]) {
       const button = make("button", { role: "radio", "aria-checked": String(showSaid === value), text })
       button.addEventListener("click", () => {
         if (showSaid === value) return
@@ -179,13 +182,14 @@ function drawActions(entry) {
 function redraw(change) {
   const was = new Map([...document.querySelectorAll(".p")].map((el) => [el.dataset.id, el.offsetHeight]))
   change()
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  for (const el of document.querySelectorAll(".p")) {
-    const from = was.get(el.dataset.id), to = el.offsetHeight
-    if (from === undefined || from === to) continue
-    el.classList.add("moving")
-    el.animate([{ height: from + "px" }, { height: to + "px" }], { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }).onfinish = () => el.classList.remove("moving")
-  }
+  for (const el of document.querySelectorAll(".p")) glide(el, was.get(el.dataset.id))
+}
+// From the height it had to the one it has now.
+function glide(el, from) {
+  const to = el.offsetHeight
+  if (from === undefined || from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  el.classList.add("moving")
+  el.animate([{ height: from + "px" }, { height: to + "px" }], { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }).onfinish = () => el.classList.remove("moving")
 }
 
 function flip(id) {
@@ -243,7 +247,7 @@ api.onPrompts((next) => {
   const known = new Set(prompts.map((entry) => entry.id))
   prompts = next
   drawSettings() // it counts them
-  if (writing) return // drawn when the answer is here
+  if (writing || sending) return // drawn when the answer is here
   redraw(drawList)
   const first = document.querySelector(".p")
   if (known.size && first && !known.has(first.dataset.id)) first.classList.add("fresh")

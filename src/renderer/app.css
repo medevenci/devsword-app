@@ -68,18 +68,19 @@ p { margin: 0; }
    and on the card's bottom edge; in the upper half of the screen it is on the top edge instead (class "top" on
    .stage), and the card opens downward, so it always has room. Everything that belongs to the disc is placed with
    these variables. */
-.shell { --disc-x: 50%; --disc-y: calc(100% - 32px); --disc-top: auto; --disc-bottom: 0px; --halo-top: auto; --halo-bottom: -16px;
+.shell { --disc-x: 50%; --disc-y: calc(100% - 32px); --disc-top: auto; --disc-bottom: 0px; --halo-top: auto; --halo-bottom: -72px;
   --disc-clip: inset(calc(100% - 64px) calc(100% - var(--disc-x) - 32px) 0 calc(var(--disc-x) - 32px) round 32px); }
 .shell[data-side="left"] { --disc-x: 32px; }
 .shell[data-side="right"] { --disc-x: calc(100% - 32px); }
 .stage.top { align-items: flex-start; padding-bottom: 0; padding-top: 96px; }
-.stage.top .shell { --disc-y: 32px; --disc-top: 0px; --disc-bottom: auto; --halo-top: -16px; --halo-bottom: auto;
+.stage.top .shell { --disc-y: 32px; --disc-top: 0px; --disc-bottom: auto; --halo-top: -72px; --halo-bottom: auto;
   --disc-clip: inset(0 calc(100% - var(--disc-x) - 32px) calc(100% - 64px) calc(var(--disc-x) - 32px) round 32px); }
 .shell.dragging, .shell.dragging * { cursor: grabbing !important; }
 
 /* How things move here: only opacity, transform and clip-path ever change, and nothing blurred changes its size or
    its picture while it moves. A blur or a big soft shadow is slow to draw again, so each one sits on its own still
-   layer that only fades (the halo also scales): the graphics card can do that without drawing anything again. */
+   layer that only fades: the graphics card can do that without drawing anything again. The orb and its light are
+   the exception: orb.js draws them anew in every frame, entirely on the graphics card, on two small canvases. */
 
 /* ---------- the surface ---------- */
 /* The card is the surface. It is either whole, or cut down to a round disc at its bottom centre (the logo's home
@@ -88,6 +89,8 @@ p { margin: 0; }
   clip-path: inset(0 0 0 0 round 26px); transition: clip-path 460ms var(--morph); }
 .shell[data-mode="orb"] .card { clip-path: var(--disc-clip); pointer-events: none;
   transition: clip-path 380ms var(--morph); } /* closing is a little quicker than opening */
+/* Once it has closed, the orb's own disc covers it: it is not painted then, or its edge would show around that one. */
+.shell[data-mode="orb"]:not(.travelling):not(.plain) .card { opacity: 0; }
 /* The disc keeps the card's thin light line along its top edge. */
 .card::after { content: ""; position: absolute; left: calc(var(--disc-x) - 32px); top: var(--disc-top); bottom: var(--disc-bottom); width: 64px; height: 64px; border-radius: 50%; pointer-events: none;
   box-shadow: inset 0 1px 0 var(--top-light); opacity: 0; transition: opacity 110ms ease; }
@@ -107,14 +110,14 @@ p { margin: 0; }
 .shade { position: absolute; pointer-events: none; opacity: 0; will-change: opacity; transition: opacity 120ms ease; }
 .shade-card { inset: 0; border-radius: 26px; box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--edge), 0 26px 50px -22px var(--shadow); }
 .shade-orb { left: calc(var(--disc-x) - 32px); top: var(--disc-top); bottom: var(--disc-bottom); width: 64px; height: 64px; border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--edge), 0 1px 2px var(--edge), 0 12px 24px -10px var(--shadow-orb); }
+  box-shadow: 0 1px 2px var(--edge), 0 12px 24px -10px var(--shadow-orb); }
 .shell[data-mode="card"] .shade-card { opacity: 1; transition: opacity 320ms ease 200ms; }
 .shell[data-mode="orb"] .shade-orb { opacity: 1; transition: opacity 240ms ease 200ms; }
 
 /* ---------- the light behind ---------- */
-/* Two glows, a wide one for the card and a round halo for the disc; the one that is not in use stays at 0. Each is
-   two still, blurred pictures of the same three colours in a different order. The colours drift because one picture
-   fades out while the other fades in; the two are added together, so the light is equally strong all the way. */
+/* The card's light: two still, blurred pictures of the same three colours in a different order. The colours drift
+   because one picture fades out while the other fades in; the two are added together, so the light is equally
+   strong all the way. */
 .glow { position: absolute; z-index: -1; pointer-events: none; isolation: isolate; opacity: 0; will-change: opacity; transition: opacity 500ms ease; }
 .glow i { position: absolute; inset: 0; border-radius: inherit; mix-blend-mode: plus-lighter;
   background: linear-gradient(100deg, #ff9a62, #ff7eb6 50%, #9b7bff); animation: glow-b 9s ease-in-out infinite alternate; }
@@ -123,20 +126,18 @@ p { margin: 0; }
 @keyframes glow-b { from { opacity: 1; } to { opacity: 0; } }
 .glow-card { inset: -16px -22px; border-radius: 64px; }
 .glow-card i { filter: blur(36px); }
-/* Around the disc the halo swells with your voice (--level is set from the microphone, 0 to 1, on #orbGlow). */
-.glow-orb { left: calc(var(--disc-x) - 48px); top: var(--halo-top); bottom: var(--halo-bottom); width: 96px; height: 96px; border-radius: 50%; will-change: opacity, transform;
-  transform: scale(calc(1 + var(--level, 0) * 0.45)); transition: opacity 500ms ease, transform 140ms ease-out; }
-.glow-orb i { filter: blur(24px); }
 /* The light comes a beat after the surface it belongs to. */
 .shell[data-mode="card"] .glow-card { opacity: 0.46; transition-delay: 90ms; }
 .shell[data-mode="card"]:has(.card[data-state="listening"]) .glow-card { opacity: 0.78; }
 .shell[data-mode="card"]:has(.card:is([data-state="transcribing"], [data-state="rewriting"])) .glow-card { opacity: 0.62; }
-.shell[data-mode="orb"] .glow-orb { opacity: 0.7; transition-delay: 90ms, 0s; }
-.shell[data-mode="orb"]:has(.card[data-state="listening"]) .glow-orb { opacity: 0.95; }
-/* The glow of the shape being left goes out quickly, or it would still be seen through the pale surface that
-   opens over it (found on film: a faint ringed halo in the middle of the opening card). */
-.shell[data-mode="card"] .glow-orb { transition: opacity 140ms ease, transform 140ms ease-out; }
 .shell[data-mode="orb"] .glow-card { transition: opacity 160ms ease; }
+
+/* The orb's light (orb.js). The canvas is more than three times as wide as the orb, so the light ends before it
+   does; it must fit in the empty room around the card (.stage). It stays a moment behind the opening card: the ring
+   of light a finished prompt sends out is seen coming from under it. (The size is also in orb.js.) */
+.halo { position: absolute; z-index: -1; left: calc(var(--disc-x) - 104px); top: var(--halo-top); bottom: var(--halo-bottom); width: 208px; height: 208px;
+  pointer-events: none; opacity: 0; transition: opacity 420ms ease; }
+.shell[data-mode="orb"] .halo { opacity: 1; transition: opacity 400ms ease 120ms; }
 
 /* ---------- the logo in the disc ---------- */
 /* app.js shows it (class orb-on) and hides it at exact moments, with no fade: it trades places with the card's own
@@ -146,33 +147,55 @@ p { margin: 0; }
 .shell.orb-on .orb { opacity: 1; visibility: visible; }
 .shell[data-mode="orb"].orb-on .orb { pointer-events: auto; cursor: pointer; border-radius: 50%; } /* click it to talk or to finish; drag it to put it somewhere else */
 .orb .mark { width: 38px; height: 38px; }
+/* The disc (orb.js draws it; the size is also there). Opening, it melts into the card's surface at once; closing, it is
+   back before the surface is small again. The moving colours of the bars lie over the logo's usual ones, and fade
+   while the logo is on its way into the card. */
+.disc { position: absolute; left: -8px; top: -8px; width: 80px; height: 80px; pointer-events: none; opacity: 0; transition: opacity 130ms ease; }
+.shell[data-mode="orb"] .disc { opacity: 1; transition: opacity 200ms ease 150ms; }
+.mark-ink { position: absolute; left: 0; top: 0; width: 38px; height: 38px; opacity: 0; transition: opacity 300ms ease; }
+.shell[data-mode="orb"] .mark-ink { opacity: 1; transition: opacity 240ms ease 100ms; }
+.shell[data-mode="orb"]:not(.plain) .orb .mark-glow { opacity: 0; }
+/* No graphics card to draw it with (or Windows has taken it away for a while): the card's plain disc, with the logo in
+   its colours. */
+.shell.plain :is(.halo, .disc, .mark-ink) { display: none; }
 .shell.travelling #mark { opacity: 0; } /* the card's own logo hides while the other one is on its way to it */
 
 /* ---------- the orb at rest (Settings: always show the orb) ---------- */
-/* Between dictations it stays on the screen: smaller, dimmer, and quite still. The colours stop where they are
-   (nothing is drawn again, so it costs nothing) and go on when the mouse is on it. Called on, it grows back to
-   its full size with the same small overshoot it arrives with; coming to rest, it shrinks once the card has
-   closed. "scale" is a property of its own, so it does not get in the way of the arriving and leaving below. */
+/* Between dictations it stays on the screen: smaller, dimmer, and quite still (orb.js stops drawing, so it costs
+   nothing). It wakes up when the mouse comes near. Called on, it grows back to its full size with the same small
+   overshoot it arrives with; coming to rest, it shrinks once the card has closed. "scale" is a property of its own, so it does not get in the way of the arriving and leaving below. */
 .shell { transition: scale 300ms cubic-bezier(0.3, 1.45, 0.5, 1); }
 .shell.rest { scale: 0.72; transition: scale 380ms var(--out) 320ms; }
 .shell.rest[data-mode="orb"] .card { transition: clip-path 440ms cubic-bezier(0.5, 0, 0.15, 1); } /* must match RESTING and SETTLE in app.js */
 .shell.rest[data-mode="orb"] .glow-card { transition: opacity 260ms ease; }
 .shell.rest[data-mode="orb"] .shade-orb { transition: opacity 240ms ease 380ms; }
-.shell.rest:has(.orb:hover) { scale: 0.84; transition: scale 220ms cubic-bezier(0.3, 1.45, 0.5, 1); }
-.shell.rest:has(.orb:active) { scale: 0.77; transition: scale 90ms ease-out; }
-.shell.rest[data-mode="orb"] .glow-orb { opacity: 0.22; }
-.shell.rest[data-mode="orb"]:has(.orb:hover) .glow-orb { opacity: 0.6; transition-duration: 220ms, 140ms; transition-delay: 0s; }
-.shell.rest:not(:has(.orb:hover)) :is(.glow i, .mark-glow, .mark-fluid) { animation-play-state: paused; }
-.shell.rest:not(:has(.orb:hover)) .mark-fluid::before { animation-play-state: paused; }
+.shell.rest:has(.orb:hover) { scale: 0.92; transition: scale 260ms cubic-bezier(0.3, 1.45, 0.5, 1); }
+.shell.rest:has(.orb:active) { scale: 0.84; transition: scale 90ms ease-out; }
+/* While its menu is open it stays awake, so you see what the menu belongs to. */
+.shell.rest.menu-open { scale: 0.92; transition: scale 260ms cubic-bezier(0.3, 1.45, 0.5, 1); }
+/* As the orb, the logos' own colours are not seen. They stand still, both together, so that they still match when one
+   logo takes the other's place. */
+.shell[data-mode="orb"]:not(.travelling):not(.plain) :is(.glow i, .mark-glow, .mark-fluid) { animation-play-state: paused; }
+.shell[data-mode="orb"]:not(.travelling):not(.plain) .mark-fluid::before { animation-play-state: paused; }
+.shell.plain.rest:not(:has(.orb:hover)) :is(.glow i, .mark-glow, .mark-fluid) { animation-play-state: paused; }
+.shell.plain.rest:not(:has(.orb:hover)) .mark-fluid::before { animation-play-state: paused; }
 
 .shell.no-anim, .shell.no-anim *, .shell.no-anim *::before, .shell.no-anim *::after { transition: none !important; }
+
+/* ---------- the small label above the orb (tag.js puts it in its place) ---------- */
+.tag { position: fixed; z-index: 2; display: flex; align-items: center; gap: 8px; max-width: 300px; height: 30px; padding: 0 13px; border-radius: 15px; background: var(--surface); font-size: 13px; font-weight: 500; pointer-events: none;
+  box-shadow: 0 0 0 1px var(--edge-strong), 0 10px 22px -12px var(--shadow), inset 0 1px 0 var(--top-light);
+  opacity: 0; transform: translateY(6px) scale(0.96); transition: opacity 150ms ease-in, transform 150ms ease-in; }
+.tag.on { opacity: 1; transform: none; transition: opacity 180ms ease-out, transform 260ms var(--out); }
+.tag span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.busy .spin { display: block; width: 12px; height: 12px; }
 
 /* ---------- arriving and leaving ---------- */
 /* The card rises into place; the disc pops in with a small soft overshoot; the light behind follows a beat later.
    Both leave the same way: down and a little smaller, speeding up. */
 .shell.enter { --arrive: card-in 340ms var(--out) backwards; animation: var(--arrive); }
 .shell[data-mode="orb"].enter { --arrive: orb-in 380ms cubic-bezier(0.3, 1.45, 0.5, 1) backwards; }
-.shell.enter .glow { animation: glow-in 600ms ease-out backwards; }
+.shell.enter :is(.glow, .halo) { animation: glow-in 600ms ease-out backwards; }
 .shell.leave { animation: shell-out 200ms cubic-bezier(0.7, 0, 0.84, 0) forwards; }
 /* Leaving with the arrival's class still on: the (finished) arrival stays in the list, so that it does not play a
    second time when the leaving is called off, for example because the mouse came back onto the card. */

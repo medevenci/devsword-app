@@ -7,19 +7,22 @@
 // card closes into the orb, which then rests on the screen, small and still, until you click it or talk.
 const api = window.devsword
 const $ = (id) => document.getElementById(id)
-const shell = $("shell"), orb = document.querySelector(".orb"), orbGlow = $("orbGlow"), orbMark = $("orbMark"), cardMark = $("mark")
+const shell = $("shell"), orb = document.querySelector(".orb"), orbMark = $("orbMark"), cardMark = $("mark")
 const card = $("card"), content = $("content"), inner = $("inner"), line = $("line")
 const result = $("result"), promptEl = $("prompt"), note = $("note"), heardBtn = $("heardBtn"), heard = $("heard")
 const label = $("label"), action = $("action")
 const folderBtn = $("folder"), folderName = $("folderName")
+const tag = $("tag")
 const chooser = $("chooser"), chooserList = $("chooserList"), chooserWhere = $("chooserWhere"), upBtn = $("up"), useHere = $("useHere")
 
 const TAP = 350 // ms: letting go sooner than this means "tap to start, tap again to stop"
 const TOO_SHORT = 400 // ms: a recording shorter than this is a slip, not speech
+const SHAKE = 650 // ms: the orb shaking its head, because it heard nothing
 const MAX_RECORDING = 120_000
 const MAX_CONTENT = 260 // px: a longer prompt scrolls inside the card
 
-const bars = createBars(cardMark, orbMark) // one clock for both logos: they always show the identical shape
+// The living part of the orb, and the bars of both logos: one clock, so they always show the identical shape.
+const ball = createOrb({ halo: $("halo"), disc: $("disc"), ink: $("ink"), marks: [cardMark, orbMark], mark: orbMark, onPicture: (ok) => shell.classList.toggle("plain", !ok) })
 const reveal = createReveal(promptEl, follow)
 let state = "idle"
 let stateMessage = ""
@@ -86,7 +89,9 @@ const inOrb = () => shell.dataset.mode === "orb"
 // opens, and the two swap when it lands. Both are drawn from one clock, so the swap cannot be seen.
 function setMode(next, instant = false) {
   const quick = instant || matchMedia("(prefers-reduced-motion: reduce)").matches
+  ball.shape(next)
   if (shell.dataset.mode === next) return void (quick && settleLogo())
+  tagFollows(next)
   if (quick) {
     shell.classList.add("no-anim")
     shell.dataset.mode = next
@@ -102,12 +107,13 @@ function setMode(next, instant = false) {
   // arrival by shape, so with the class still on, the window would arrive a second time.
   shell.classList.remove("enter")
   // Measured before the shape changes. The card's logo is in its true place even while its row cannot be seen.
-  const from = orbMark.getBoundingClientRect(), to = cardMark.getBoundingClientRect()
+  // (From the disc's middle, not from the logo itself: the orb moves that one a little, and has stopped when it lands.)
+  const from = orb.getBoundingClientRect(), to = cardMark.getBoundingClientRect()
   // (A resting orb is drawn smaller, the whole window with it: distances are turned back into its own pixels.)
   const size = shell.getBoundingClientRect().width / shell.offsetWidth || 1
   const dx = (to.left + to.width / 2 - from.left - from.width / 2) / size
   const dy = (to.top + to.height / 2 - from.top - from.height / 2) / size
-  const journey = `translate(${dx}px, ${dy}px) scale(${from.width ? to.width / from.width : 1})`
+  const journey = `translate(${dx}px, ${dy}px) scale(${cardMark.offsetWidth / orbMark.offsetWidth || 1})`
   const opening = next === "card"
   shell.dataset.mode = next
   shell.classList.add("orb-on", "travelling") // only the flying logo shows; the card's own waits for it
@@ -141,15 +147,13 @@ function snapHeight() {
 function openCard() {
   openedAt = performance.now()
   if (!travel) snapHeight() // (a card that is still closing can be seen: leave its height alone)
+  if (state === "result") ball.play("done")
   setMode("card")
   reveal.hold(380)
 }
 
-// The microphone level drives the bars of both logos and the glow around the disc.
-function voice(level) {
-  bars.level(level)
-  orbGlow.style.setProperty("--level", Math.min(1, Math.max(0, level)).toFixed(3))
-}
+// The microphone level drives the bars of both logos and the light around the orb.
+const voice = (level) => ball.level(level)
 
 function leave(after = 0) {
   clearTimeout(leaveTimer)
@@ -161,6 +165,7 @@ function leave(after = 0) {
   }, after)
 }
 function stay() {
+  tucked = false
   clearTimeout(leaveTimer)
   shell.classList.remove("leave")
 }
@@ -180,7 +185,7 @@ function goToRest() {
   api.rested() // the main process gives the keyboard back to the app you were in
   setTimeout(() => {
     if (!atRest) return
-    chooserOpen = false
+    chooserOpen = fromOrb = false
     if (state !== "result") { state = "idle"; stateMessage = "" } // the last prompt can still be opened from the menu
     render()
   }, wasCard ? RESTING : 0)
@@ -189,10 +194,18 @@ function goToRest() {
 let overOrb = false
 function showRest() {
   shell.classList.toggle("rest", atRest)
-  bars.rest(atRest && !overOrb)
+  const look = card.dataset.state
+  ball.set(atRest ? "rest" : look === "listening" ? "listen" : look === "transcribing" || look === "rewriting" ? "think" : "idle")
 }
-orb.addEventListener("mouseenter", () => { overOrb = true; showRest() }) // it stirs when the mouse comes near: it can be clicked
-orb.addEventListener("mouseleave", () => { overOrb = false; showRest() })
+// It stirs when the mouse comes near: the light leans to it, and the bar under it stands up.
+function feelMouse() {
+  if (menuOpen && inOrb()) return ball.point({ x: 0, y: 0.6 }, true) // the mouse is on its menu: that counts
+  if (!inOrb() || Number.isNaN(mouse.x)) return ball.point(null, false)
+  const r = orb.getBoundingClientRect(), radius = r.width / 2
+  ball.point({ x: (mouse.x - r.left - radius) / radius, y: (r.top + radius - mouse.y) / radius }, overOrb)
+}
+orb.addEventListener("mouseenter", () => { overOrb = true; feelMouse() })
+orb.addEventListener("mouseleave", () => { overOrb = false; feelMouse() })
 
 // A click on the orb does what the shortcut does: talk, and click again when you are done. While it is
 // thinking there is nothing to click for (Escape cancels).
@@ -202,8 +215,110 @@ function clickOrb() {
 }
 orb.addEventListener("contextmenu", (e) => {
   e.preventDefault()
-  if (!BUSY.has(state)) api.orbMenu()
+  api.orbMenu()
 })
+
+// ---------- the orb's own menu ----------
+// The menu is a window of its own (orb-menu.js). The main process opens it, does what it can do itself (pasting, the
+// project), and passes on what the orb has to do.
+let menuOpen = false
+let kindTold = "" // what the orb is doing, as the menu was told: "rest" | "talk" | "think"
+let fromOrb = false // the folder list was opened from the menu, not from the card
+let tucked = false // "Hide until I talk"
+
+api.onMenu((open) => {
+  menuOpen = open
+  shell.classList.toggle("menu-open", open)
+  feelMouse()
+  if (open) tagger.hush()
+  else if (reading()) sayFocus() // the label had made room for the menu
+})
+api.onDo(({ what, said, ok }) => {
+  if (what === "focused") {
+    watched = focusState.folder
+    sayFocus()
+  } else if (what === "pick") pickProject()
+  else if (what === "pasted") ok ? ball.play("done") : say("Copied")
+  else if (what === "again") writeAgain(said)
+  else if (what === "hide") tuckAway()
+  else if (what === "restart") startOver()
+  else if (what === "cancel" && BUSY.has(state)) cancelRun()
+})
+
+// Your last prompt once more, from what you said then. The orb thinks, and the card shows the new one.
+function writeAgain(said) {
+  if (BUSY.has(state)) return
+  stay()
+  atRest = false
+  retryStep = null
+  transcript = said
+  ball.play(null)
+  setMode("orb")
+  rewrite(++run, true)
+}
+
+// What you said so far is thrown away and a new recording begins at once. The ring of light says so.
+function startOver() {
+  const old = rec
+  if (!old) return
+  old.cancelled = true
+  startListening(old.latched, "orb")
+  if (old.recorder && old.recorder.state !== "inactive") old.recorder.stop()
+  ball.press(false, true)
+}
+
+// The folder list opens out of the orb, and closes back into it once you have chosen. It starts with all the folders: the
+// recent projects were in the menu a moment ago.
+async function pickProject() {
+  if (BUSY.has(state)) return
+  await browse(null, false)
+  stay()
+  atRest = false
+  state = "idle" // the last prompt is over: no "Pasted" under the folders
+  stateMessage = ""
+  chooserOpen = fromOrb = true
+  content.scrollTop = 0
+  render()
+  api.setLinger(true) // a click elsewhere or Escape closes it: see onNudge
+}
+
+// The orb leaves the screen until you talk again; then it stays as before.
+function tuckAway() {
+  tagger.hush()
+  stay()
+  tucked = true
+  shell.classList.add("leave")
+  leaveTimer = setTimeout(() => api.hide(), 200)
+}
+
+// ---------- the small label above the orb ----------
+// It speaks for the orb while the orb is alone. The open card has its own place for the project (the folder beside the
+// switch) and the menu has its ticks, so then the label is silent: the same thing is never said twice at once. And it
+// only speaks of a project you chose here: in the tray menu and the window you see your choice, and when Dev'sword
+// starts it reads your project without a word.
+const tagger = createTag(tag, orb)
+let watched = null // the folder of the project you chose at the orb or on its card
+let news = false // just chosen in the folder list: said once the card has closed
+let tagTimer = 0
+const reading = () => focusState.on && focusState.brief === "loading" && focusState.folder === watched
+
+function say(text, how = {}) {
+  if (inOrb() && !menuOpen && !tucked) tagger.say(text, { ...how, below: stage.classList.contains("top") })
+}
+function sayFocus() {
+  if (!focusState.on) say("Focus is off")
+  else if (focusState.brief === "loading") say(`Reading ${focusState.name}`, { busy: true })
+  else say(focusState.name)
+}
+// The orb opens into the card: silent. The card has closed: whatever is still going on is said again.
+function tagFollows(mode) {
+  clearTimeout(tagTimer)
+  if (mode === "card") return tagger.hush()
+  tagTimer = setTimeout(() => {
+    if (news || reading()) sayFocus()
+    news = false
+  }, RESTING + 20)
+}
 
 // An outcome you did not have to click for: show it for a while, then get out of the way.
 // Not while the mouse is on the card, and not when you clicked into it (then it leaves when you click away).
@@ -223,6 +338,7 @@ card.addEventListener("mouseleave", () => stayFor && !document.hasFocus() && !BU
 // The card sits low on the screen, often right over the box the prompt was just pasted into. So an outcome
 // that is only lingering leaves the moment you move on: you press Enter or Escape, or click somewhere else.
 api.onNudge((what) => {
+  if (fromOrb) return void (what === "enter" || (what === "click" && card.matches(":hover")) || leave()) // the folder list
   const lingering = stayFor || (state === "result" && sweeping) // also while the text is still appearing: it is already pasted
   if (!lingering || BUSY.has(state) || document.hasFocus()) return
   if (what === "click" && card.matches(":hover")) return // you clicked the card itself
@@ -248,21 +364,22 @@ function elapsed() {
 
 // Decide what is on screen from the current state. Safe to call at any time.
 function render() {
-  showRest()
   // While the finished prompt is still being revealed the window keeps its "writing" look, so the text
   // is the only thing moving; "Copied" lands when the last letter has.
   const look = state === "result" && sweeping ? "rewriting" : state
   if (card.dataset.state !== look) {
     card.dataset.state = look
-    bars.set(look === "listening" ? "listen" : look === "transcribing" || look === "rewriting" ? "think" : "idle")
     if (look !== "listening") voice(0)
   }
+  showRest()
   // Escape cancels from anywhere while a dictation is running; the main process holds the key for that long.
   const busyNow = BUSY.has(state)
   if (busyNow !== busyTold) {
     busyTold = busyNow
     api.setBusy(busyNow)
   }
+  const kind = state === "listening" ? "talk" : busyNow ? "think" : "rest"
+  if (kind !== kindTold) api.orbKind((kindTold = kind))
   const showResult = !chooserOpen && hasPrompt && (state === "result" || state === "error")
   chooser.hidden = !chooserOpen
   result.hidden = !showResult
@@ -327,6 +444,7 @@ function follow(letter) {
 // latched: it goes on until you say so, not until a key is let go. shape: "orb" shows nothing but the logo.
 async function startListening(latched = false, shape = "card") {
   atRest = false
+  ball.play(null) // if it was still shaking its head about the last time
   closeChooser()
   document.activeElement?.blur() // no button keeps the keyboard, so the keys only control the recording
   const mine = ++run
@@ -394,7 +512,13 @@ async function finishRecording(session, mine) {
   if (rec === session) rec = null
   if (mine !== run) return
   if (session.cancelled) return setState("idle")
-  if (length < TOO_SHORT) return setState("idle", inOrb() ? "" : "That was too short. Hold the keys while you talk.")
+  if (length < TOO_SHORT) {
+    const asOrb = inOrb()
+    setState("idle", asOrb ? "" : "That was too short. Hold the keys while you talk.")
+    if (!asOrb || !inOrb()) return
+    ball.play("nothing")
+    return leave(SHAKE)
+  }
   const audio = await new Blob(session.chunks, { type: "audio/webm" }).arrayBuffer()
   transcribe(audio, mine)
 }
@@ -418,7 +542,14 @@ async function transcribe(audio, mine) {
     retryStep = () => transcribe(audio, mine)
     return setState("error", answer.error)
   }
-  if (!answer.text) return setState("idle", "I didn't hear any words. Try again.")
+  if (!answer.text) {
+    if (inOrb()) {
+      ball.play("nothing") // first the orb says so, then the card
+      await new Promise((done) => setTimeout(done, SHAKE))
+      if (mine !== run) return
+    }
+    return setState("idle", "I didn't hear any words. Try again.")
+  }
   transcript = answer.text
   rewrite(mine)
 }
@@ -481,9 +612,9 @@ function showTick() {
   }, 1400)
 }
 
-async function rewrite(mine) {
+async function rewrite(mine, again = false) {
   beginPrompt()
-  const answer = await api.rewrite(transcript)
+  const answer = await api.rewrite(transcript, again)
   if (mine !== run) return
   if (answer.cancelled) return setState("idle")
   if (answer.error) {
@@ -494,7 +625,7 @@ async function rewrite(mine) {
     promptText = transcript
     hasPrompt = true
     noteText = `${answer.error} Your own words were copied instead.`
-    retryStep = () => rewrite(mine)
+    retryStep = () => rewrite(mine, again)
     return setState("error")
   }
   endPrompt(answer.text, focusState.on && !answer.usedBrief ? `Written without ${focusState.name}. Hover the folder to see why.` : "", answer.pasted)
@@ -534,7 +665,7 @@ window.addEventListener("keyup", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault()
-    if (chooserOpen) return closeChooser()
+    if (chooserOpen && !fromOrb) return closeChooser()
     if (BUSY.has(state)) return cancelRun()
     return leave()
   }
@@ -561,6 +692,7 @@ api.onShown((reason) => {
   shell.classList.remove("enter")
   void shell.offsetWidth
   shell.classList.add("enter")
+  if (inOrb()) tagFollows("orb")
 })
 // The orb was resting on the screen and you opened Dev'sword: the card opens out of it.
 api.onWake(() => {
@@ -615,9 +747,11 @@ window.addEventListener("mousemove", (e) => {
   const really = e.screenX !== mouse.sx || e.screenY !== mouse.sy
   mouse = { x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, at: really ? performance.now() : mouse.at }
   setInteractive(catches(e.target))
+  if (inOrb()) feelMouse()
 }, true)
 document.addEventListener("mouseleave", () => {
   mouse.x = NaN
+  feelMouse()
   setInteractive(false)
 })
 // The shape changed: look again at what is under the mouse, which may not have moved.
@@ -645,6 +779,7 @@ const canGrab = (target) => Boolean(target.closest && (target.closest(".orb") ||
 document.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !canGrab(e.target)) return
   drag = { x: e.screenX, y: e.screenY, moving: false, orb: Boolean(e.target.closest(".orb")) }
+  if (drag.orb) ball.press(true)
   try {
     e.target.setPointerCapture(e.pointerId) // keep getting the mouse even if it outruns the window
   } catch {}
@@ -657,6 +792,7 @@ document.addEventListener("pointermove", (e) => {
     drag.moving = true
     stay()
     shell.classList.add("dragging")
+    tagger.hush()
     api.dragStart()
   }
   api.dragMove(dx, dy)
@@ -667,7 +803,9 @@ function drop(e) {
     shell.classList.remove("dragging")
     api.dragEnd({ mode: shell.dataset.mode, height: card.offsetHeight })
     if (stayFor && !BUSY.has(state)) leaveAfter(stayFor) // an outcome on a timer starts its time again
+    if (inOrb()) tagFollows("orb")
   }
+  if (drag?.orb) ball.press(false, clicked && state !== "transcribing" && state !== "rewriting")
   drag = null
   if (clicked) clickOrb()
 }
@@ -680,6 +818,7 @@ const toggle = focusToggle($("focus"), async (wanted) => {
   if (wanted && !focusState.folder) return openChooser()
   if (!wanted) closeChooser()
   applyFocus(await api.focusSet(wanted))
+  watched = focusState.folder
 })
 
 // A remark about the project that stays on the idle line for a while.
@@ -708,6 +847,12 @@ function applyFocus(next, animate = true) {
   folderName.textContent = next.brief === "loading" ? `Reading ${next.name}…` : next.name || ""
   folderBtn.title = next.brief === "failed" ? `${next.briefError} Until then, prompts are written without the project.` : next.folder || ""
   render()
+  if (menuOpen) watched = next.folder // the switch in the orb's menu
+  if (!next.on) tagger.hush()
+  else if (wasReading && next.folder === watched) {
+    if (next.brief === "ready") say(`${next.name} is ready`)
+    else if (next.brief === "failed") say(`${next.name} could not be read`, { ms: 5000 })
+  }
 }
 api.onFocusStatus((next) => applyFocus(next))
 folderBtn.addEventListener("click", () => (chooserOpen ? closeChooser() : openChooser()))
@@ -753,13 +898,13 @@ function group(text) {
   return el
 }
 
-async function browse(dir) {
+async function browse(dir, recents = !dir) {
   listing = await api.foldersList(dir)
   chooserWhere.textContent = `in ${listing.name}`
   chooserWhere.title = listing.path
   upBtn.disabled = !listing.parent
   chooserList.textContent = ""
-  if (!dir && focusState.recents.length) {
+  if (recents && focusState.recents.length) {
     chooserList.appendChild(group("Recent"))
     for (const item of focusState.recents.slice(0, 5)) chooserList.appendChild(row(item, false))
     chooserList.appendChild(group("All"))
@@ -783,12 +928,17 @@ async function openChooser() {
 }
 function closeChooser() {
   if (!chooserOpen) return
-  chooserOpen = false
+  const alone = fromOrb // there is nothing else in the card
+  chooserOpen = fromOrb = false
   render()
+  if (alone) leave()
 }
 async function choose(dir) {
   applyFocus(await api.foldersChoose(dir))
-  closeChooser()
+  watched = focusState.folder
+  if (!fromOrb) return closeChooser() // you were on the card: it stays, and its folder says what happens
+  news = true
+  leave()
 }
 upBtn.addEventListener("click", () => listing?.parent && browse(listing.parent))
 useHere.addEventListener("click", () => listing && choose(listing.path))

@@ -17,14 +17,17 @@ contextBridge.exposeInMainWorld("devsword", {
   onWake: on("wake"),
   onRest: on("rest"),
   onInfo: on("info"),
+  onMenu: on("menu"), // the orb's menu opened (true) or closed
+  onDo: on("do"), // one of its lines was chosen: { what }
   info: () => ipcRenderer.invoke("info"),
   transcribe: (audio) => ipcRenderer.invoke("transcribe", audio),
-  rewrite: (transcript) => ipcRenderer.invoke("rewrite", transcript),
+  rewrite: (transcript, again) => ipcRenderer.invoke("rewrite", transcript, again),
   cancel: () => ipcRenderer.send("cancel"),
   copy: (text) => ipcRenderer.send("copy", text),
   hide: () => ipcRenderer.send("hide"),
   rested: () => ipcRenderer.send("rested"),
   orbMenu: () => ipcRenderer.send("orb:menu"),
+  orbKind: (kind) => ipcRenderer.send("orb:kind", kind), // "rest" | "talk" | "think": which menu it would open now
   setBusy: (yes) => ipcRenderer.send("busy", yes),
   setLinger: (yes) => ipcRenderer.send("linger", yes),
   dragStart: () => ipcRenderer.send("drag:start"),

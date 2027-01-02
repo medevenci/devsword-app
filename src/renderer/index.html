@@ -9,10 +9,10 @@
 <body>
 <div class="stage">
   <div class="shell leave" id="shell" data-mode="card">
-    <!-- The light behind: a wide one for the card, a round one for the disc. Each is two still, blurred pictures;
-         the colours drift because one picture fades into the other, so no blur is ever drawn again. -->
+    <!-- The light behind the card: two still, blurred pictures; the colours drift because one picture fades into the
+         other, so no blur is ever drawn again. The light around the orb is alive: orb.js draws it. -->
     <div class="glow glow-card" aria-hidden="true"><i></i><i></i></div>
-    <div class="glow glow-orb" id="orbGlow" aria-hidden="true"><i></i><i></i></div>
+    <canvas class="halo" id="halo" aria-hidden="true"></canvas>
     <!-- The shadows live apart from the card, because cutting the card's shape would cut them too. They only fade. -->
     <div class="shade shade-card" aria-hidden="true"></div>
     <div class="shade shade-orb" aria-hidden="true"></div>
@@ -64,13 +64,18 @@
         </button>
       </footer>
     </main>
-    <!-- While you talk, this logo in the disc is all there is to see. It comes after the card so it paints on top of it. -->
-    <div class="orb" aria-hidden="true"><div class="mark" id="orbMark"><div class="mark-glow"></div><div class="mark-shape"><div class="mark-fluid"></div><div class="mark-gloss"></div></div></div></div>
+    <!-- The orb: while you talk, this is all there is to see. It comes after the card so it paints on top of it. In
+         the orb the logo's colours are alive (.mark-ink); that layer fades while the logo flies into the card. -->
+    <div class="orb" aria-hidden="true"><canvas class="disc" id="disc"></canvas><div class="mark" id="orbMark"><div class="mark-glow"></div><div class="mark-shape"><div class="mark-fluid"></div><div class="mark-gloss"></div><canvas class="mark-ink" id="ink"></canvas></div></div></div>
   </div>
 </div>
+<!-- The small label above the orb, for a choice that would otherwise show nothing (tag.js). -->
+<div class="tag" id="tag" role="status"><span class="spin" aria-hidden="true"></span><span></span></div>
 <script src="bars.js"></script>
+<script src="orb.js"></script>
 <script src="blur.js"></script>
 <script src="toggle.js"></script>
+<script src="tag.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

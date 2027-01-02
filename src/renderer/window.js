@@ -1,6 +1,6 @@
 // Dev'sword's window: the frame, going from page to page, the projects on the left, and what the pages share.
-// The pages themselves are in prompts.js, words.js and settings.js. Nothing is kept here: the main process tells it
-// what to show, and every change is asked of the main process.
+// The pages themselves are in prompts.js (with write.js), words.js and settings.js (with update.js). Nothing is kept here: the main
+// process tells it what to show, and every change is asked of the main process.
 const api = window.app
 const $ = (id) => document.getElementById(id)
 
@@ -14,7 +14,7 @@ const ICON = {
   x: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.4 4.4l7.2 7.2m0-7.2l-7.2 7.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 }
 
-createBars($("mark"), $("noneMark")) // the logo, at rest
+const logo = createBars($("mark"), $("noneMark")) // it thinks while a prompt is being written (write.js)
 
 async function act(name, value) {
   const answer = (await api.act(name, value)) || {}
@@ -118,7 +118,9 @@ function update(next) {
   state = next
   drawRail()
   drawHead()
+  drawWrite()
   drawWords()
+  drawUpdate()
   drawSettings()
 }
 api.onState(update)

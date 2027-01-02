@@ -237,7 +237,7 @@ function secret(id) {
 
   return {
     show(there) {
-      saved.className = there ? "saved" : "saved none"
+      saved.className = there ? "saved" : "saved missing"
       saved.innerHTML = there ? `${ICON.tick}<span>Added</span>` : "<span>Missing</span>"
       change.textContent = there ? "Change" : "Add"
     },
@@ -253,9 +253,12 @@ const secrets = { key: secret("key"), pass: secret("pass") }
   await Promise.all([...document.fonts].map((font) => font.load().catch(() => {}))) // the sliding pills are measured from the text
   prompts = first.prompts
   state = first.state
+  writeText.value = state.draft
+  drawUpdate()
   go(first.page)
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.body.classList.remove("still")
     api.ready()
+    sayUpdated()
   }))
 })()

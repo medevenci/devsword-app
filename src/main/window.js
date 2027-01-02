@@ -4,15 +4,17 @@
 // show, and `act(name, value)` makes a change. The two keys are never sent to it.
 const { BrowserWindow, ipcMain, nativeTheme, screen } = require("electron")
 const path = require("node:path")
+const { keepPage } = require("./alive")
 
 const SIZE = { width: 1000, height: 700 }
 const PAGE = { light: "#f2f2f5", dark: "#1a1a1f" } // must match --page in src/renderer/settings.css
 const pageColour = () => (nativeTheme.shouldUseDarkColors ? PAGE.dark : PAGE.light)
 
 // bounds: where it was last time, or null. onBounds is told where you leave it.
-function createWindow({ root, state, prompts, act, bounds, onBounds }) {
+function createWindow({ root, appId, state, prompts, act, bounds, onBounds }) {
   let win = null
   let wanted = "all" // the page to open on
+  const icon = path.join(root, "assets", "icon.ico")
   const alive = () => win && !win.isDestroyed()
   const mine = (event) => alive() && event.sender === win.webContents
   const send = (channel, value) => alive() && win.webContents.send(channel, value)
@@ -50,11 +52,13 @@ function createWindow({ root, state, prompts, act, bounds, onBounds }) {
       frame: false, // the page draws its own title bar; Windows still gives the window its shadow, corners and edges
       fullscreenable: false,
       title: "Dev'sword",
-      icon: path.join(root, "assets", "icon.ico"),
+      icon,
       backgroundColor: pageColour(),
       webPreferences: { preload: path.join(__dirname, "..", "window-preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false },
     })
-    win.loadFile(path.join(root, "src", "renderer", "window.html"))
+    // The name and icon of its button in the taskbar, and what Windows starts when you pin it there.
+    win.setAppDetails({ appId, appIconPath: icon, appIconIndex: 0, relaunchCommand: `"${process.execPath}" "${root}" --show`, relaunchDisplayName: "Dev'sword" })
+    keepPage(win, path.join(root, "src", "renderer", "window.html"), () => act("hotkey:pause", false)) // it may have been waiting for a new shortcut
     win.webContents.on("will-navigate", (event) => event.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
     for (const change of ["maximize", "unmaximize"]) win.on(change, () => send("app:maximized", win.isMaximized()))
@@ -62,6 +66,7 @@ function createWindow({ root, state, prompts, act, bounds, onBounds }) {
     win.on("closed", () => {
       win = null
       act("hotkey:pause", false) // closed while a new shortcut was being pressed: the old one works again
+      act("closed")
     })
   }
 

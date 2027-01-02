@@ -6,9 +6,9 @@ contextBridge.exposeInMainWorld("menu", {
   onShow: (callback) => ipcRenderer.on("menu:show", (_event, state) => callback(state)),
   // Something changed while it is open (a project finished being read, for example).
   onState: (callback) => ipcRenderer.on("menu:state", (_event, state) => callback(state)),
-  // It is drawn: the main process may put it on screen now.
-  ready: () => ipcRenderer.send("menu:ready"),
-  // Do one of the menu's things. The main process closes the menu first.
+  // It is drawn, this high: the main process may put it on screen now.
+  ready: (height) => ipcRenderer.send("menu:ready", height),
+  // Do one of the menu's things. The main process closes the menu first (not for the Focus switch).
   act: (name, arg) => ipcRenderer.send("menu:act", name, arg),
   // Whether the mouse is on one of the menus: if not, clicks go through the window.
   setInteractive: (yes) => ipcRenderer.send("menu:interactive", yes),
